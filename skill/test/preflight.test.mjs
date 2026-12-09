@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkUrl, graphState, ensureEnvE2e, checkVideoTools } from '../bin/preflight.mjs';
+import { checkApp, checkUrl, graphState, ensureEnvE2e, checkVideoTools } from '../bin/preflight.mjs';
 
 test('checkUrl is true when anything answers', async () => {
   const srv = createServer((_, res) => res.writeHead(404).end()).listen(0);
@@ -72,4 +72,17 @@ test('checkVideoTools detects missing and present video tools across platforms',
     checkVideoTools({ platform: 'win32', env: { PATH: binDir, PATHEXT: '.COM;.EXE;.BAT;.CMD' } }),
     { agentBrowser: true, ffmpeg: true, ffprobe: false },
   );
+});
+
+test('checkApp only checks configured URLs; an unset side is null, not down', async () => {
+  const srv = createServer((_, res) => res.writeHead(200).end()).listen(0);
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/`;
+  try {
+    assert.deepEqual(await checkApp({ frontendUrl: url }), { backend: null, frontend: { url, up: true } });
+    assert.deepEqual(await checkApp({ backendUrl: url, frontendUrl: '' }), { backend: { url, up: true }, frontend: null });
+    const both = await checkApp({ backendUrl: 'http://127.0.0.1:1/', frontendUrl: url }, 500);
+    assert.equal(both.backend.up, false);
+    assert.equal(both.frontend.up, true);
+  } finally { srv.close(); }
 });

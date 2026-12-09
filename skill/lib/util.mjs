@@ -62,7 +62,11 @@ export function loadConfig(project) {
   const withRoot = mapStrings(raw, (s) => s.replaceAll('<root>', raw.root));
   const env = { ...readEnvFile(join(withRoot.e2e.dir, withRoot.e2e.envFile)), ...process.env };
   // Unknown ${VAR} expands to "" so a missing value never reaches a URL as literal text.
-  return mapStrings(withRoot, (s) => s.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k) => env[k] ?? ''));
+  const cfg = mapStrings(withRoot, (s) => s.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k) => env[k] ?? ''));
+  if (!cfg.app?.frontendUrl && !cfg.app?.backendUrl) {
+    throw new Error('qa.config: need at least one of app.frontendUrl or app.backendUrl');
+  }
+  return cfg;
 }
 
 /**

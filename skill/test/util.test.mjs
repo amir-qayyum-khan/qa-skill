@@ -172,3 +172,24 @@ test('resolveBin finds executables on POSIX and win32 and returns null when miss
   assert.equal(resolveBin('script', { platform: 'win32', env: { PATH: dir, PATHEXT: '.EXE;.CMD' } }), join(dir, 'script.ps1'));
   assert.equal(resolveBin('missing-xyz', { platform: 'win32', env: { PATH: dir } }), null);
 });
+
+test('loadConfig requires at least one of frontendUrl or backendUrl', () => {
+  const root = mkdtempSync(join(tmpdir(), 'qa-app-req-'));
+  const write = (app) => {
+    mkdirSync(join(root, 'p'), { recursive: true });
+    writeFileSync(join(root, 'p', 'qa.config.json'), JSON.stringify({
+      name: 'p', root, rulesFiles: [], repos: {}, app, e2e: { dir: root, envFile: '.env.e2e' }, checks: [], load: {}, features: {},
+    }));
+  };
+  process.env.QA_PROJECTS_DIR = root;
+  try {
+    write({ frontendUrl: 'http://127.0.0.1:4200' });
+    assert.equal(loadConfig('p').app.frontendUrl, 'http://127.0.0.1:4200');
+    write({ backendUrl: 'http://127.0.0.1:8000' });
+    assert.equal(loadConfig('p').app.backendUrl, 'http://127.0.0.1:8000');
+    write({ frontendUrl: '${NOPE_URL}', backendUrl: '' });
+    assert.throws(() => loadConfig('p'), /at least one of app.frontendUrl or app.backendUrl/);
+    write({});
+    assert.throws(() => loadConfig('p'), /at least one of app.frontendUrl or app.backendUrl/);
+  } finally { delete process.env.QA_PROJECTS_DIR; }
+});

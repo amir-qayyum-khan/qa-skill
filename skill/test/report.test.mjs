@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { rmSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -455,4 +455,20 @@ test('manual page shows notices when manual recordings or ffprobe/ffmpeg are mis
   assert.match(m, /ffprobe\/ffmpeg not installed/);
   assert.match(m, /<p class="notice">[\s\S]*agent-browser/);
   assert.doesNotMatch(m, /Walkthrough video/);
+});
+
+test('unset sides are reported as not configured, never as not reachable', () => {
+  const noBe = fixtureRun('run-full');
+  const pf = JSON.parse(readFileSync(join(noBe, 'preflight.json'), 'utf8'));
+  writeFileSync(join(noBe, 'preflight.json'), JSON.stringify({ ...pf, backend: null }));
+  rmSync(join(noBe, 'load.json'), { force: true });
+  writeReport(noBe);
+  assert.match(page(noBe, 'performance'), /no backend configured/);
+  assert.doesNotMatch(page(noBe, 'performance'), /backend not reachable/);
+
+  const noFe = fixtureRun('run-full');
+  writeFileSync(join(noFe, 'preflight.json'), JSON.stringify({ ...pf, frontend: null }));
+  rmSync(join(noFe, 'pw'), { recursive: true, force: true });
+  writeReport(noFe);
+  assert.match(page(noFe, 'tests'), /no frontend configured/);
 });

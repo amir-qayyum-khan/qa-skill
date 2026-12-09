@@ -200,3 +200,18 @@ test('dockerK6Args configures host network on Linux and omits uid/gid when unava
   assert.equal(macArgs.includes('--network'), false);
   assert.ok(macArgs.includes('--user') && macArgs.includes('501:20'));
 });
+
+test('local load is skipped with a clear reason when no backend is configured', async () => {
+  const projectsDir = setupSampleProject();
+  const p = join(projectsDir, 'sample', 'qa.config.json');
+  const cfg = JSON.parse(readFileSync(p, 'utf8'));
+  delete cfg.app.backendUrl;
+  writeFileSync(p, JSON.stringify(cfg));
+  process.env.QA_PROJECTS_DIR = projectsDir;
+  try {
+    const dir = stageRun([]);
+    writeFileSync(join(dir, 'run.json'), JSON.stringify({ project: 'sample', feature: 'billing', startedAt: '2026-11-20T00:00:00Z', target: 'local', flags: [], cwd: '/x' }));
+    const r = await runLoad(dir, {});
+    assert.deepEqual([r.status, r.reason], ['skipped', 'no backend configured']);
+  } finally { delete process.env.QA_PROJECTS_DIR; }
+});

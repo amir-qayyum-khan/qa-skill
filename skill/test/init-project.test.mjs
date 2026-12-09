@@ -94,3 +94,36 @@ test('initProject never overwrites existing config/playwright files and safely u
   assert.match(gi, /^node_modules\/$/m);
   assert.ok(res.skipped.length >= 3);
 });
+
+function initIn(opts) {
+  const base = mkdtempSync(join(tmpdir(), 'qa-init-url-'));
+  const projectDir = join(base, 'app');
+  const projectsRoot = join(base, 'qa-projects');
+  mkdirSync(projectDir, { recursive: true });
+  const res = initProject({ projectDir, projectsRoot, ...opts });
+  return { projectDir, res, cfg: JSON.parse(readFileSync(res.configPath, 'utf8')) };
+}
+
+test('initProject defaults to 127.0.0.1 and uses one frontend URL across all generated files', () => {
+  const { projectDir, cfg } = initIn({ frontendUrl: 'http://127.0.0.1:4300' });
+  assert.equal(cfg.app.frontendUrl, 'http://127.0.0.1:4300');
+  for (const f of ['.env.e2e.example', 'playwright.config.ts', 'global-setup.ts']) {
+    const txt = readFileSync(join(projectDir, 'e2e', f), 'utf8');
+    assert.match(txt, /127\.0\.0\.1:4300/, f);
+    assert.doesNotMatch(txt, /4200|localhost/, f);
+  }
+  assert.equal(initIn({}).cfg.app.frontendUrl, 'http://127.0.0.1:4200');
+});
+
+test('initProject omits a disabled side from app config', () => {
+  const noBe = initIn({ backendUrl: null }).cfg;
+  assert.equal(noBe.app.backendUrl, undefined);
+  assert.ok(noBe.app.frontendUrl);
+  const noFe = initIn({ frontendUrl: null }).cfg;
+  assert.equal(noFe.app.frontendUrl, undefined);
+  assert.ok(noFe.app.backendUrl);
+});
+
+test('initProject rejects having neither frontend nor backend', () => {
+  assert.throws(() => initIn({ frontendUrl: null, backendUrl: null }), /at least one/);
+});

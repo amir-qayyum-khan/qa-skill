@@ -10,9 +10,12 @@ const PW_CONFIG_NAMES = [
   'playwright.config.cjs',
 ];
 
-const ENV_EXAMPLE = `# Copy to .env.e2e and fill in real test credentials and seeded IDs.
+const DEFAULT_FRONTEND_URL = 'http://127.0.0.1:4200';
+const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8000/api/';
+
+const envExample = (url) => `# Copy to .env.e2e and fill in real test credentials and seeded IDs.
 # Never commit .env.e2e or .auth/storageState.json.
-E2E_BASE_URL=http://localhost:4200
+E2E_BASE_URL=${url}
 E2E_USER_EMAIL=qa-tester@example.com
 E2E_USER_PASSWORD=change-me
 E2E_ORG_ID=1
@@ -26,20 +29,20 @@ const CATALOG_README = `# E2E Test Catalog
 | Example | [example.md](./example.md) | \`specs/example\` |
 `;
 
-const STARTER_PW_CONFIG = `import { defineConfig } from '@playwright/test';
+const starterPwConfig = (url) => `import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './specs',
   globalSetup: './global-setup',
   use: {
-    baseURL: process.env.E2E_BASE_URL || 'http://localhost:4200',
+    baseURL: process.env.E2E_BASE_URL || '${url}',
     storageState: '.auth/storageState.json',
     video: 'retain-on-failure',
   },
 });
 `;
 
-const STARTER_GLOBAL_SETUP = `import { chromium } from '@playwright/test';
+const starterGlobalSetup = (url) => `import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync } from 'node:fs';
 
 // Starter Playwright globalSetup: replace the login steps below with your app's real sign-in flow.
@@ -48,7 +51,7 @@ export default async function globalSetup() {
   if (!existsSync('.auth/storageState.json')) {
     const browser = await chromium.launch();
     const page = await browser.newPage();
-    await page.goto(process.env.E2E_BASE_URL || 'http://localhost:4200');
+    await page.goto(process.env.E2E_BASE_URL || '${url}');
     await page.context().storageState({ path: '.auth/storageState.json' });
     await browser.close();
   }
@@ -85,7 +88,7 @@ export function detectProjectLayout(projectDir) {
   };
 }
 
-function buildStarterConfig({ name, absProject, layout, relE2e }) {
+function buildStarterConfig({ name, absProject, layout, relE2e, frontendUrl, backendUrl }) {
   const e2ePosix = toPosix(relE2e).replace(/^\/+|\/+$/g, '');
   return {
     name,
@@ -93,8 +96,8 @@ function buildStarterConfig({ name, absProject, layout, relE2e }) {
     rulesFiles: [],
     repos: layout.repos,
     app: {
-      backendUrl: 'http://127.0.0.1:8000/api/',
-      frontendUrl: 'http://localhost:4200',
+      ...(backendUrl ? { backendUrl } : {}),
+      ...(frontendUrl ? { frontendUrl } : {}),
       startCommands: [],
     },
     e2e: {
@@ -107,7 +110,7 @@ function buildStarterConfig({ name, absProject, layout, relE2e }) {
     },
     checks: [],
     load: {
-      local: { baseUrl: 'http://127.0.0.1:8000/api', maxVus: 20, maxDuration: '60s' },
+      local: { baseUrl: (backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, ''), maxVus: 20, maxDuration: '60s' },
       stage: { baseUrl: 'https://api-stage.example.com/api', maxVus: 5, maxDuration: '30s' },
       vars: { org: '${E2E_ORG_ID}', itemId: '${E2E_ITEM_ID}' },
     },
@@ -152,7 +155,10 @@ export function initProject({
   projectName,
   projectsRoot = join(QA_ROOT, 'projects'),
   e2eSubdir,
+  frontendUrl = DEFAULT_FRONTEND_URL,
+  backendUrl = DEFAULT_BACKEND_URL,
 } = {}) {
+  if (!frontendUrl && !backendUrl) throw new Error('Need at least one of frontendUrl or backendUrl');
   if (!projectDir) throw new Error('projectDir is required');
   const absProject = resolve(projectDir);
   if (!existsSync(absProject)) throw new Error(`Project directory does not exist: ${absProject}`);
@@ -182,7 +188,7 @@ export function initProject({
     ensureDir(join(e2eDir, sub));
   }
 
-  writeIfMissing(join(e2eDir, '.env.e2e.example'), ENV_EXAMPLE);
+  writeIfMissing(join(e2eDir, '.env.e2e.example'), envExample(frontendUrl || DEFAULT_FRONTEND_URL));
   writeIfMissing(join(e2eDir, 'catalog', 'README.md'), CATALOG_README);
   updateGitignore(join(e2eDir, '.gitignore'), created, skipped);
 
@@ -190,15 +196,15 @@ export function initProject({
   if (hasPwConfig) {
     skipped.push(`${join(e2eDir, 'playwright.config.*')} (existing Playwright config kept)`);
   } else {
-    writeIfMissing(join(e2eDir, 'playwright.config.ts'), STARTER_PW_CONFIG);
-    writeIfMissing(join(e2eDir, 'global-setup.ts'), STARTER_GLOBAL_SETUP);
+    writeIfMissing(join(e2eDir, 'playwright.config.ts'), starterPwConfig(frontendUrl || DEFAULT_FRONTEND_URL));
+    writeIfMissing(join(e2eDir, 'global-setup.ts'), starterGlobalSetup(frontendUrl || DEFAULT_FRONTEND_URL));
   }
 
   const configPath = join(projectsRoot, name, 'qa.config.json');
   if (existsSync(configPath)) {
     skipped.push(configPath);
   } else {
-    writeJson(configPath, buildStarterConfig({ name, absProject, layout, relE2e }));
+    writeJson(configPath, buildStarterConfig({ name, absProject, layout, relE2e, frontendUrl, backendUrl }));
     created.push(configPath);
   }
 
@@ -209,15 +215,22 @@ function parseArgs(argv) {
   let projectDir = '';
   let projectName;
   let e2eSubdir;
+  const urls = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--name' && argv[i + 1]) projectName = argv[++i];
     else if (a.startsWith('--name=')) projectName = a.slice('--name='.length);
     else if (a === '--e2e' && argv[i + 1]) e2eSubdir = argv[++i];
     else if (a.startsWith('--e2e=')) e2eSubdir = a.slice('--e2e='.length);
+    else if (a === '--frontend-url' && argv[i + 1]) urls.frontendUrl = argv[++i];
+    else if (a.startsWith('--frontend-url=')) urls.frontendUrl = a.slice('--frontend-url='.length);
+    else if (a === '--backend-url' && argv[i + 1]) urls.backendUrl = argv[++i];
+    else if (a.startsWith('--backend-url=')) urls.backendUrl = a.slice('--backend-url='.length);
+    else if (a === '--no-frontend') urls.frontendUrl = null;
+    else if (a === '--no-backend') urls.backendUrl = null;
     else if (!a.startsWith('-')) projectDir ||= a;
   }
-  return { projectDir: projectDir || process.cwd(), projectName, e2eSubdir };
+  return { projectDir: projectDir || process.cwd(), projectName, e2eSubdir, ...urls };
 }
 
 if (isMain(import.meta.url)) {

@@ -14,13 +14,19 @@ Set up the required `e2e/` directories, `.env.e2e.example`, and `projects/<name>
    - Cursor: `~/.cursor/skills/qa/..` (PowerShell: `$env:USERPROFILE\.cursor\skills\qa\..`)
    - Antigravity: `~/.gemini/config/skills/qa/..` (PowerShell: `$env:USERPROFILE\.gemini\config\skills\qa\..`)
 
-2. Run the project initializer in the project root:
+2. Get the app URLs. If the user did not give them, **ask before running** (never silently use defaults):
+   - **Frontend (UI) URL** (e.g. `http://127.0.0.1:4200`), or "none" for a backend-only project.
+   - **Backend URL** (e.g. `http://127.0.0.1:8000/api/`), or "none" for a UI-only project.
+   - At least one is required. Prefer `127.0.0.1` over `localhost` (avoids IPv6 `::1` issues on Windows).
+
+3. Run the project initializer in the project root:
    ```bash
    node <qaRoot>/scripts/init-project.mjs "$PWD"
    ```
-   (Optional flags: `--name <project-name>` and `--e2e <relative-e2e-dir>`.)
+   Add `--frontend-url <url>` / `--no-frontend` and `--backend-url <url>` / `--no-backend` from the answers above.
+   (Other optional flags: `--name <project-name>` and `--e2e <relative-e2e-dir>`.)
 
-3. Show the user what was created (`+ created`) vs kept (`= kept`), and ask them to:
+4. Show the user what was created (`+ created`) vs kept (`= kept`), and ask them to:
    - Copy `<e2eDir>/.env.e2e.example` to `<e2eDir>/.env.e2e` and fill in real test credentials / seeded IDs.
-   - Edit `projects/<name>/qa.config.json` to add their real features (`aliases`, `catalog`, `specDir`), app URLs, and lint/unit checks.
+   - Edit `projects/<name>/qa.config.json` to add their real features (`aliases`, `catalog`, `specDir`), and lint/unit checks (URLs live in `app.frontendUrl` / `app.backendUrl`).
    - Start the app and run `/qa <feature>`.

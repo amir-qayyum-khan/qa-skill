@@ -86,6 +86,8 @@ export function pwTests(pw) {
  * @returns {string}
  */
 function notRunReason(d, area) {
+  if (area === 'load' && d.preflight?.backend === null) return 'no backend configured';
+  if (area === 'e2e' && d.preflight?.frontend === null) return 'no frontend configured';
   if (d.preflight?.backend?.up === false) return 'backend not reachable';
   if (area === 'e2e' && d.preflight?.frontend?.up === false) return 'frontend not reachable';
   if (area === 'e2e' && d.preflight?.envE2e === 'missing-example') return 'e2e/.env.e2e missing';

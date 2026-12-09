@@ -70,6 +70,7 @@ Or from your terminal inside the `qa-skill` repo:
 
 ```bash
 node scripts/init-project.mjs /path/to/your-app
+# Options: --frontend-url <url> --backend-url <url> --no-frontend --no-backend (at least one side required)
 ```
 
 This auto-detects single-repo vs `frontend/` + `backend/` layout and creates **only missing** folders/files (never overwriting existing project files):
@@ -153,7 +154,7 @@ Playwright E2E tests, load testing, and manual walkthrough filming all use the `
 
 ```dotenv
 # Base URL and seeded test account
-E2E_BASE_URL=http://localhost:4200
+E2E_BASE_URL=http://127.0.0.1:4200
 E2E_USER_EMAIL=qa-tester@example.com
 E2E_USER_PASSWORD=your-test-password
 

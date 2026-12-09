@@ -59,6 +59,20 @@ export function checkVideoTools(opts = {}) {
   };
 }
 
+const state = (s) => (s ? (s.up ? 'up' : 'DOWN') : 'not configured');
+
+/**
+ * Check only the configured app URLs. An unset side is null (not configured), never "down".
+ * @param {{frontendUrl?:string, backendUrl?:string}} app
+ * @param {number} [timeoutMs]
+ * @returns {Promise<{backend:?{url:string,up:boolean}, frontend:?{url:string,up:boolean}}>}
+ */
+export async function checkApp(app, timeoutMs) {
+  const one = async (url) => (url ? { url, up: await checkUrl(url, timeoutMs) } : null);
+  const [backend, frontend] = await Promise.all([one(app.backendUrl), one(app.frontendUrl)]);
+  return { backend, frontend };
+}
+
 /**
  * Run every preflight check for the run's project and write <runDir>/preflight.json.
  * @param {string} runDir run directory holding run.json
@@ -66,16 +80,16 @@ export function checkVideoTools(opts = {}) {
  */
 export async function preflight(runDir) {
   const cfg = loadConfig(readJson(join(runDir, 'run.json')).project);
-  const [backendUp, frontendUp] = await Promise.all([checkUrl(cfg.app.backendUrl), checkUrl(cfg.app.frontendUrl)]);
+  const { backend, frontend } = await checkApp(cfg.app);
   const graph = {};
   for (const [name, repo] of Object.entries(cfg.repos)) graph[name] = await graphState(repo.path, repo.graph);
   const result = {
-    backend: { url: cfg.app.backendUrl, up: backendUp },
-    frontend: { url: cfg.app.frontendUrl, up: frontendUp },
+    backend,
+    frontend,
     envE2e: ensureEnvE2e(cfg.e2e.dir, cfg.e2e.envFile, cfg.e2e.envExample),
     graph,
     tools: checkVideoTools(),
-    startCommands: backendUp && frontendUp ? [] : cfg.app.startCommands,
+    startCommands: [backend, frontend].every((s) => !s || s.up) ? [] : cfg.app.startCommands,
   };
   writeJson(join(runDir, 'preflight.json'), result);
   return result;
@@ -89,7 +103,7 @@ if (isMain(import.meta.url)) {
       .filter(([k]) => !r.tools?.[k])
       .map(([, label]) => label);
     const toolsNote = missingTools.length ? ` · missing video tools: ${missingTools.join(',')}` : '';
-    console.log(`backend ${r.backend.up ? 'up' : 'DOWN'} · frontend ${r.frontend.up ? 'up' : 'DOWN'} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}`);
+    console.log(`backend ${state(r.backend)} · frontend ${state(r.frontend)} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}`);
   } catch (e) {
     console.log(`preflight error: ${e.message}`);
   }

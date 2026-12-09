@@ -172,6 +172,7 @@ export async function runLoad(runDir, { planOnly = false, yes = false } = {}) {
   const write = (o) => { const r = { ...base, ...o }; writeJson(join(runDir, 'load.json'), r); return r; };
   if (base.target === 'stage' && (run.flags ?? []).includes('--load-writes')) return write({ status: 'error', reason: 'write endpoints are never load tested on stage' });
   if (base.target === 'stage' && !yes) return write({ status: 'error', reason: 'stage load needs an explicit yes (--yes)' });
+  if (base.target === 'local' && !cfg.app?.backendUrl) return write({ status: 'skipped', reason: 'no backend configured' });
   if (!eps.length) return write({ status: 'skipped', reason: 'no loadable endpoints in feature map' });
   if (base.target === 'local' && readJson(join(runDir, 'preflight.json'), {}).backend?.up === false) return write({ status: 'skipped', reason: 'backend not reachable' });
   const token = readToken(join(cfg.e2e.dir, cfg.e2e.storageState));
