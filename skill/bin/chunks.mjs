@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { loadConfig, readJson, writeJson, isMain } from '../lib/util.mjs';
 
 export const MAX_TOKENS = 20000;
-const REVIEWED = new Set(['ts', 'py', 'html']);
+const REVIEWED = new Set(['ts', 'js', 'py', 'html']);
 
 /** Rough token count for a numbered line ("123: code"). chars/4 is the plan's estimate rule. */
 const lineCost = (text, n) => Math.ceil((text.length + String(n).length + 3) / 4);

@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkApp, checkUrl, graphState, ensureEnvE2e, checkVideoTools } from '../bin/preflight.mjs';
+import { authState, checkApp, checkUrl, graphState, ensureEnvE2e, checkVideoTools } from '../bin/preflight.mjs';
 
 test('checkUrl is true when anything answers', async () => {
   const srv = createServer((_, res) => res.writeHead(404).end()).listen(0);
@@ -85,4 +85,19 @@ test('checkApp only checks configured URLs; an unset side is null, not down', as
     assert.equal(both.backend.up, false);
     assert.equal(both.frontend.up, true);
   } finally { srv.close(); }
+});
+
+test('authState tells missing, empty and signed-in storage states apart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-auth-'));
+  mkdirSync(join(dir, '.auth'));
+  const f = '.auth/storageState.json';
+  assert.equal(authState(dir, f), 'missing');
+  writeFileSync(join(dir, f), JSON.stringify({ cookies: [], origins: [] }));
+  assert.equal(authState(dir, f), 'empty');
+  writeFileSync(join(dir, f), JSON.stringify({ cookies: [], origins: [{ origin: 'http://x', localStorage: [] }] }));
+  assert.equal(authState(dir, f), 'empty');
+  writeFileSync(join(dir, f), JSON.stringify({ cookies: [], origins: [{ origin: 'http://x', localStorage: [{ name: 't', value: '1' }] }] }));
+  assert.equal(authState(dir, f), 'ok');
+  writeFileSync(join(dir, f), JSON.stringify({ cookies: [{ name: 's', value: '1' }], origins: [] }));
+  assert.equal(authState(dir, f), 'ok');
 });

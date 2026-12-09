@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { loadConfig, runCmd, readJson, writeJson, isMain } from '../lib/util.mjs';
 
-const LANGS = { '.ts': 'ts', '.html': 'html', '.py': 'py' };
+const LANGS = { '.ts': 'ts', '.tsx': 'ts', '.js': 'js', '.jsx': 'js', '.mjs': 'js', '.cjs': 'js', '.html': 'html', '.py': 'py' };
 
 /**
  * Keep only map files that exist inside a configured repo. The scout is an LLM, so its paths are untrusted.

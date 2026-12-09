@@ -127,3 +127,12 @@ test('initProject omits a disabled side from app config', () => {
 test('initProject rejects having neither frontend nor backend', () => {
   assert.throws(() => initIn({ frontendUrl: null, backendUrl: null }), /at least one/);
 });
+
+test('starter global-setup really signs in, every run, and fails loudly without credentials', () => {
+  const { projectDir } = initIn({});
+  const txt = readFileSync(join(projectDir, 'e2e', 'global-setup.ts'), 'utf8');
+  assert.match(txt, /E2E_USER_EMAIL/);
+  assert.match(txt, /E2E_USER_PASSWORD/);
+  assert.match(txt, /throw new Error/);
+  assert.doesNotMatch(txt, /if \(!existsSync\('\.auth\/storageState\.json'\)\)/, 'must not skip login when a stale state file exists');
+});

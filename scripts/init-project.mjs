@@ -43,16 +43,32 @@ export default defineConfig({
 `;
 
 const starterGlobalSetup = (url) => `import { chromium } from '@playwright/test';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 
-// Starter Playwright globalSetup: replace the login steps below with your app's real sign-in flow.
+// Starter Playwright globalSetup: signs in on EVERY run and saves .auth/storageState.json.
+// Adjust the selectors below if your login form is not a plain email + password form.
+try { process.loadEnvFile('.env.e2e'); } catch { /* .env.e2e is optional when the variables are already set */ }
+
 export default async function globalSetup() {
+  const email = process.env.E2E_USER_EMAIL;
+  const password = process.env.E2E_USER_PASSWORD;
+  if (!email || !password) {
+    throw new Error('E2E_USER_EMAIL and E2E_USER_PASSWORD must be set (copy .env.e2e.example to .env.e2e).');
+  }
   mkdirSync('.auth', { recursive: true });
-  if (!existsSync('.auth/storageState.json')) {
-    const browser = await chromium.launch();
+  const browser = await chromium.launch();
+  try {
     const page = await browser.newPage();
     await page.goto(process.env.E2E_BASE_URL || '${url}');
+    await page.locator('input[type="email"], input[name*="email" i], input[name*="user" i], input[type="text"]').first().fill(email);
+    await page.locator('input[type="password"]').first().fill(password);
+    await page.locator('button[type="submit"], input[type="submit"]').first().click();
+    await page.waitForLoadState('networkidle');
+    if (await page.locator('input[type="password"]').first().isVisible().catch(() => false)) {
+      throw new Error('Login failed: the password field is still visible. Check the credentials or adjust global-setup.ts.');
+    }
     await page.context().storageState({ path: '.auth/storageState.json' });
+  } finally {
     await browser.close();
   }
 }

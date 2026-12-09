@@ -71,3 +71,11 @@ test('validateMap keeps only unit tests that exist and rejects invented or flag-
   assert.deepEqual(unitTests, { app: ['test:a', 'test_b.py'] });
   assert.deepEqual(rejected.map((r) => [r.path, r.reason]), [['test:nope', 'unknown test'], ['-p x', 'unknown test'], ['../x.py', 'unknown test'], ['t', 'unknown repo']]);
 });
+
+test('validateMap tags JavaScript files js so they are reviewed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-map-js-'));
+  for (const n of ['a.js', 'b.jsx', 'c.mjs', 'd.cjs', 'e.tsx', 'f.scss']) writeFileSync(join(dir, n), 'x');
+  const raw = { files: ['a.js', 'b.jsx', 'c.mjs', 'd.cjs', 'e.tsx', 'f.scss'].map((path) => ({ repo: 'app', path })) };
+  const { files } = validateMap(raw, { repos: { app: { path: dir } } });
+  assert.deepEqual(files.map((f) => f.lang), ['js', 'js', 'js', 'js', 'ts', 'other']);
+});

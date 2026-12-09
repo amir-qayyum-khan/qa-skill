@@ -1,6 +1,6 @@
 // Step 0: is the app up, does e2e/.env.e2e exist, are the code graphs current? Writes preflight.json.
 // Usage: node preflight.mjs <runDir>   (always exits 0)
-import { copyFileSync, existsSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, runCmd, readJson, writeJson, isMain, resolveBin } from '../lib/util.mjs';
 
@@ -59,6 +59,22 @@ export function checkVideoTools(opts = {}) {
   };
 }
 
+/**
+ * Is the saved e2e login usable? 'missing' (no file), 'empty' (no cookies and no localStorage), or 'ok'.
+ * @param {string} e2eDir
+ * @param {string} storageState path relative to e2eDir
+ * @returns {'missing'|'empty'|'ok'}
+ */
+export function authState(e2eDir, storageState) {
+  const file = join(e2eDir, storageState);
+  if (!existsSync(file)) return 'missing';
+  try {
+    const st = JSON.parse(readFileSync(file, 'utf8'));
+    const has = (st.cookies?.length ?? 0) > 0 || (st.origins ?? []).some((o) => (o.localStorage?.length ?? 0) > 0);
+    return has ? 'ok' : 'empty';
+  } catch { return 'empty'; }
+}
+
 const state = (s) => (s ? (s.up ? 'up' : 'DOWN') : 'not configured');
 
 /**
@@ -87,6 +103,7 @@ export async function preflight(runDir) {
     backend,
     frontend,
     envE2e: ensureEnvE2e(cfg.e2e.dir, cfg.e2e.envFile, cfg.e2e.envExample),
+    auth: authState(cfg.e2e.dir, cfg.e2e.storageState),
     graph,
     tools: checkVideoTools(),
     startCommands: [backend, frontend].every((s) => !s || s.up) ? [] : cfg.app.startCommands,
@@ -102,8 +119,9 @@ if (isMain(import.meta.url)) {
     const missingTools = [['agentBrowser', 'agent-browser'], ['ffmpeg', 'ffmpeg'], ['ffprobe', 'ffprobe']]
       .filter(([k]) => !r.tools?.[k])
       .map(([, label]) => label);
+    const authNote = r.auth === 'empty' ? ' · NOT SIGNED IN: .auth/storageState.json is empty, fix e2e/global-setup.ts (E2E_USER_EMAIL/E2E_USER_PASSWORD)' : '';
     const toolsNote = missingTools.length ? ` · missing video tools: ${missingTools.join(',')}` : '';
-    console.log(`backend ${state(r.backend)} · frontend ${state(r.frontend)} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}`);
+    console.log(`backend ${state(r.backend)} · frontend ${state(r.frontend)} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}${authNote}`);
   } catch (e) {
     console.log(`preflight error: ${e.message}`);
   }

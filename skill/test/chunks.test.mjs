@@ -87,3 +87,12 @@ test('symbols that match nothing fall back to the whole file', () => {
   const index = buildChunks({ files: [{ repo: 'app', path: 'a.ts', lang: 'ts', symbols: ['nothing'] }] }, { app: { path: repo, graph: 'none.json' } }, run, 20000);
   assert.deepEqual([index.chunks[0].startLine, index.chunks[0].endLine], [1, 2]);
 });
+
+test('JavaScript files are chunked for review', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'qa-ch-js-'));
+  const run = mkdtempSync(join(tmpdir(), 'qa-ch-run-'));
+  writeFileSync(join(repo, 'a.js'), 'function a() {}\n');
+  const map = { files: [{ repo: 'app', path: 'a.js', lang: 'js' }] };
+  const index = buildChunks(map, { app: { path: repo, graph: 'none.json' } }, run, 20000);
+  assert.deepEqual(index.chunks[0].files, ['a.js']);
+});
