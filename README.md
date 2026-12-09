@@ -1,5 +1,10 @@
 # qa-skill
 
+[![Watch the intro video](https://img.youtube.com/vi/_MHtawuTyDw/hqdefault.jpg)](https://youtu.be/_MHtawuTyDw)
+
+Intro video: https://youtu.be/_MHtawuTyDw
+Website: https://site.swiftwf.com/
+
 On-demand QA for one feature of your app — built for **Claude Code**, **Cursor**, and **Antigravity**:
 
 ```text
