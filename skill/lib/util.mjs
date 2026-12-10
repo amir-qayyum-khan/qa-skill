@@ -13,7 +13,7 @@ const REQUIRED = ['name', 'root', 'rulesFiles', 'repos', 'app', 'e2e', 'checks',
  * Directory holding one folder per project.
  * @returns {string} QA_PROJECTS_DIR when set (tests), else <QA_ROOT>/projects
  */
-function projectsDir() {
+export function projectsDir() {
   return process.env.QA_PROJECTS_DIR || join(QA_ROOT, 'projects');
 }
 

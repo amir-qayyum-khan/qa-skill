@@ -15,6 +15,7 @@ You are the orchestrator. Scripts and subagents do the work; you pass **file pat
 - Never commit, never edit app code. New specs and catalog lines stay uncommitted for the developer.
 - A step that fails is recorded and skipped; continue with the next step. The report shows it as "Not run".
 - `--target stage`: before any load runs, show the `load.mjs --plan` output and ask the user for an explicit yes. No yes → skip load.
+- If a later step (heal, film) shows that the agents still do not know how to reach the feature, ask the developer instead of retrying: add the question to `<runDir>/questions.json` and ask it once, as above.
 - Any destructive data step (e.g. `reset_e2e_org`) only after asking the user.
 
 Script root `$Q` depends on your host (all point to the same `skill/bin` folder):
@@ -54,6 +55,7 @@ Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `qu
    - **Mutation** (only with `--mutation`; after coverage, never in parallel with other unit test runs): `node $Q/mutation.mjs <runDir>` (one line: score, killed, survived). It takes about 1–2 min per mutant and runs in a copy of each repo.
    - **Fill**: `node $Q/unit.mjs <runDir> plan fill`. If it planned items, dispatch **qa-unit** with `mode: fill`, runDir and configPath, in parallel with step 5. Then run `node $Q/unit.mjs <runDir> run fill`.
 
+   **Ask the developer** (right after the cases are written, before step 5): `node $Q/flow.mjs <runDir> pending` prints the questions the agents could not answer themselves (JSON; `[]` means nothing to ask). Ask them in one go with the question tool (at most 4; use each question's `options`, the user can always type another answer). For each answer run `node $Q/flow.mjs <runDir> save <id> <answer>`; it stores the answer in the project config, so the same question is never asked again for this feature. If any answer was given, dispatch **qa-cases** once more with `mode: generate` (it reads the answers and replaces the guessed `manual` cases with real steps and specs). If the user skips a question, carry on; those cases stay `manual` and the report says why.
 5. **Run** (needs the app up and a usable `e2e/.env.e2e`; skip otherwise):
    - `envE2e` in preflight.json: `present` → go on. `created` → ask the user once whether the copied values (user, password, org ids) are real; no → skip e2e and load. `missing-example` → skip (the report says why).
    - **Playwright (always run via `pw.mjs`):** `node $Q/pw.mjs <runDir>` (prints the log's last 3 lines). Never run `npx playwright test` directly — `pw.mjs` generates a temporary config that forces `video: 'on'` across all projects (size from `film` in the config, 720p by default; with `film.video: false` it forces `video: 'off'` and a screenshot of every test instead) and writes `pw/results.json` + `pw/run.log`, then deletes the temporary config afterwards.

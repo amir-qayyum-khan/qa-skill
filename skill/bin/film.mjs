@@ -6,6 +6,7 @@
 //   node film.mjs <runDir> login             fresh login only (the token lasts 15 min; run before each case)
 //   node film.mjs caption <session> <text>   show a caption bar on the page being recorded
 //   node film.mjs <runDir> mark <stem> done|partial|failed [step] [note]   record how a case went
+//   node film.mjs <runDir> images            switch this run to screenshots when the recorder fails
 //   node film.mjs <runDir> collect           check every video, scale to the plan's size, write videos/index.json
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -52,9 +53,24 @@ export function planFilm(cases, cfg) {
     const safe = String(c.id).replace(/[^\w.-]+/g, '-');
     return { id: c.id, title: c.title, session: `film-${safe}`, video: `videos/${safe}.mp4` };
   });
-  // On a shared server (any non-local app or API URL) the film must not save, book, send or delete anything.
-  const shared = [cfg.app?.frontendUrl, cfg.app?.backendUrl].some((u) => u && !isLocalUrl(u));
+  // On a shared server (any non-local app or API URL) the film must not save, book, send or delete anything,
+  // unless the developer marked it a test environment (`app.testEnv: true`).
+  const shared = cfg.app?.testEnv !== true && [cfg.app?.frontendUrl, cfg.app?.backendUrl].some((u) => u && !isLocalUrl(u));
   return { width, height, mode: cfg.film?.video === false ? 'images' : 'video', shared, items };
+}
+
+/**
+ * Switch a run's plan to screenshots, for when the recorder itself fails on this machine.
+ * @param {string} runDir
+ * @returns {object} the updated plan
+ */
+export function useImages(runDir) {
+  const file = join(runDir, 'videos', 'plan.json');
+  const plan = readJson(file);
+  if (!plan) throw new Error('no videos/plan.json: run prepare first');
+  plan.mode = 'images';
+  writeJson(file, plan);
+  return plan;
 }
 
 /**
@@ -230,6 +246,9 @@ if (isMain(import.meta.url)) {
       const [stem, status, stoppedAt, ...note] = rest;
       markFilm(a, stem, status, stoppedAt, note.join(' ') || undefined);
       console.log(`marked ${stem} ${status}`);
+    } else if (b === 'images') {
+      useImages(a);
+      console.log('film mode: images (recorder failed, screenshots from now on)');
     } else if (b === 'login') {
       await refreshLogin(a);
       console.log('login ready');

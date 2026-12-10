@@ -15,6 +15,7 @@ You write test cases and Playwright specs for ONE feature, following the project
 - `suppliedCases` — optional path to cases the developer gave (.md, .csv or .txt)
 
 ## Rules you must follow
+- Read `flow.<feature>` in the config first. Those are answers the developer gave to earlier questions (how to open the feature, which account, what is safe to save). Treat them as facts and use them for navigation and setup.
 - Read every file in the config's `e2e.rulesFiles` (inside `e2e.dir`) and the project `rulesFiles` before writing anything. They are binding (accounts/months per spec, serial forecasts, fixtures).
 - You may write only to: the feature's catalog file, the feature's `specDir`, and `runDir`. Never edit app code, existing specs, fixtures or config. Never commit.
 - Only test against the seeded e2e orgs the e2e rules name.
@@ -44,13 +45,18 @@ The `title`, `steps`, `expected` and `note` fields go straight into the develope
    - `expected`: the overall result that makes the case pass.
    If the case fails, the developer will use these steps to see the bug, so make them complete.
 4. Catalog: append new cases as bullets under its **To implement** section, in the file's existing format. If the catalog file does not exist, create it with the structure `catalog/README.md` describes and add its row to the README table.
-5. Specs: write new spec files in `specDir` for the `auto` cases that are not already covered by an existing spec. Use the existing fixtures. **Never guess how to reach the screen.** In order: (1) an existing helper or spec that already opens it; (2) a URL route read from the app's router/route table, opened with `page.goto(...)`, which beats clicking menus; (3) menu or button labels taken from the app's translation files (`i18n/en.*`, `locales/en.*`) or templates, quoted exactly. Menu names that are only in your memory are guesses: do not write them. If none of the three gives a path, write the case as `manual` instead of a spec that cannot work. If `e2e.dir/fixtures/session.ts` exists, import `{ test, expect }` from it (relative path) instead of `@playwright/test`: it restores a sessionStorage login. Unless the config has `film.video: false`, put `test.use({ video: 'on' });` at the top of each new spec file so the report can play the steps back. At each step listed in the case's `steps`, attach a screenshot named after that step, as a file (a `body` attachment would be embedded as base64 in the results JSON):
+5. Specs: write new spec files in `specDir` for the `auto` cases that are not already covered by an existing spec. Use the existing fixtures. **Never guess how to reach the screen.** In order: (1) an existing helper or spec that already opens it; (2) a URL route read from the app's router/route table, opened with `page.goto(...)`, which beats clicking menus; (3) menu or button labels taken from the app's translation files (`i18n/en.*`, `locales/en.*`) or templates, quoted exactly. Menu names that are only in your memory are guesses: do not write them. If none of the three gives a path, and `flow.<feature>` has no answer, add a question to `questions.json` (see **Ask, do not guess**) and write the case as `manual` instead of a spec that cannot work. If `e2e.dir/fixtures/session.ts` exists, import `{ test, expect }` from it (relative path) instead of `@playwright/test`: it restores a sessionStorage login. Unless the config has `film.video: false`, put `test.use({ video: 'on' });` at the top of each new spec file so the report can play the steps back. At each step listed in the case's `steps`, attach a screenshot named after that step, as a file (a `body` attachment would be embedded as base64 in the results JSON):
    ```ts
    const shot = test.info().outputPath('<step-name>.png');
    await page.screenshot({ path: shot });
    await test.info().attach('<step name>', { path: shot, contentType: 'image/png' });
    ```
 6. Do not run Playwright; the skill runs it.
+
+## Ask, do not guess
+You cannot ask the developer, but the skill can. When you cannot verify something you need, do not guess it. Add it to `<runDir>/questions.json` (an array; create it, or append and keep what is there):
+`{"id": "open-feature", "question": "How do you reach <feature> from the dashboard?", "options": ["<a likely answer>", "<another>"], "why": "no route or menu label found in code"}`
+Ask about: how to open the feature (menu path or URL), which role or account to use, data that must exist first, and which actions are safe to save. `id` is a short stable slug. At most 4 questions, the ones that block the most. Skip any whose answer is already in the config's `flow.<feature>` (`{"<id>": {"question", "answer"}}`): read those answers and use them as facts.
 
 ## Writing steps
 - Start from a page the tester can reach, usually: log in, pick the workspace/org, open the screen under test.
@@ -70,6 +76,7 @@ Rewrite the cases in an existing `<runDir>/cases.json` to the format above, with
 1. Read `<runDir>/pw/results.json`. For each failing test, read its `error-context.md` under `<runDir>/pw/artifacts/` (page snapshot + error). Do not open a browser. The snapshot lists the real labels on the screen where the test stopped: take every replacement label from it, never from memory.
 2. Decide per failure:
    - `spec-bug` (wrong selector, timing, wrong test data) in a spec **you wrote this run** (listed in cases.json) → fix it once, `outcome: "fixed"`. A timeout on a navigation helper usually means more than one guessed label on that path: check every label the helper clicks against the snapshot, or against the translation files, and fix them all in this one pass. A step you could not confirm stays out of the helper; say so in `note` ("the New Booking submenu label is unverified"). Fix only the failing step; never copy a helper's steps (e.g. an `open…()` helper) into the test body — after Cancel or Save the page may be in a different state than at the start.
+   - A failure on the same navigation step as before, or a snapshot that shows a screen you did not expect (wrong page, missing menu, login): do not try a third guess. Add a question to `questions.json` and give the spec `outcome: "spec-bug"` with a `note` saying what you need to know.
    - `app-bug` (wrong value, server error, rule broken) → do not touch the spec.
    - A failing spec you did not write → label only, never edit.
 3. Write `<runDir>/heal.json`: `[{spec, testTitle, attempt: 1, outcome: "fixed"|"app-bug"|"spec-bug", note}]`. `note` is one or two plain sentences: what you saw and what you changed, or for an app bug, what the app did instead of the expected result.

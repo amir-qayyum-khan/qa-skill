@@ -114,6 +114,10 @@ Open your **project root** in the IDE (if you have both a frontend and a backend
 
 > Always pass a feature key or alias from your config, not a raw PR URL. That is how `start.mjs`, `pw.mjs` and `film.mjs` find your config and record videos.
 
+### When `/qa` doesn't know something
+
+If the skill can't tell how to reach your feature (which menu, which URL), which account to use, or what data must exist first, it does not guess. It asks you, up to 4 questions at a time, after it has read your code. Your answers are saved in `qa.config.json` under `flow.<feature>`, so you are asked once per feature. Questions you skip leave those cases as manual steps, and the report says why.
+
 ### Step 6 — Review the report & handle generated files (`/qa-files`)
 
 - Open `runs/<project>/<feature>/<YYYYMMDD-HHMM>/index.html` in any browser. It works offline and has a dark mode.
@@ -211,6 +215,10 @@ Every full `/qa` run records videos and embeds them in the HTML report:
 - **Custom resolution:** Add `"film": { "width": 1920, "height": 1080 }` to `qa.config.json` to override `1280x720`.
 - **Videos off, screenshots instead:** add `"film": { "video": false }`. Playwright then takes a screenshot of every test, `qa-film` takes a screenshot of every manual step (with its caption), and the report shows the images. You no longer need `ffmpeg` or `ffprobe`; manual cases still need `agent-browser`.
 - **Shared servers:** if your frontend or backend URL is not on your own machine, the walkthrough stops before any step that would create, save, book, send, pay or delete, and marks that case `partial`.
+
+**Test servers.** By default the filmed walkthrough never saves, books, sends or deletes anything when your app or API URL is not on your own machine. If that server is a test environment where creating data is fine, add `"app": { "testEnv": true }` to `qa.config.json`. Load tests keep their own safety rules and are not affected.
+
+**Recorder fails.** If `agent-browser record` itself fails (for example "Recording encoder fell more than 500 ms behind capture"), `qa-film` switches that run to screenshots (`film.mjs <runDir> images`) instead of retrying.
 
 ### If videos are missing or failed
 

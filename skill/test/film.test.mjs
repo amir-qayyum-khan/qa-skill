@@ -178,3 +178,15 @@ test('prepareFilm skips cases that already have a good recording unless --all, a
     assert.equal((await prepareFilm(dir)).baseUrl, '', 'nothing to film: no login');
   } finally { delete process.env.QA_PROJECTS_DIR; }
 });
+
+test('planFilm: app.testEnv turns the shared-server guard off, and useImages flips the plan', async () => {
+  const cfg = { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'https://dev.example.com/api/' } };
+  assert.equal(planFilm([], cfg).shared, true);
+  assert.equal(planFilm([], { app: { ...cfg.app, testEnv: true } }).shared, false);
+  const { useImages } = await import('../bin/film.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'qa-img-'));
+  mkdirSync(join(dir, 'videos'));
+  writeFileSync(join(dir, 'videos', 'plan.json'), JSON.stringify({ mode: 'video', items: [] }));
+  assert.equal(useImages(dir).mode, 'images');
+  assert.equal(readJson(join(dir, 'videos', 'plan.json')).mode, 'images');
+});
