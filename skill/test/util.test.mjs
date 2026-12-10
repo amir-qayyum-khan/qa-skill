@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg } from '../lib/util.mjs';
+import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg, isLocalUrl } from '../lib/util.mjs';
 
 const FIXTURE_PROJECTS = fileURLToPath(new URL('./fixtures/projects', import.meta.url));
 
@@ -192,4 +192,16 @@ test('loadConfig requires at least one of frontendUrl or backendUrl', () => {
     write({});
     assert.throws(() => loadConfig('p'), /at least one of app.frontendUrl or app.backendUrl/);
   } finally { delete process.env.QA_PROJECTS_DIR; }
+});
+
+test('resolveBin prefers name.cmd over npm\'s extensionless shell shim on Windows', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-shim-'));
+  writeFileSync(join(dir, 'agent-browser'), '#!/bin/sh');
+  writeFileSync(join(dir, 'agent-browser.cmd'), '@echo off');
+  assert.equal(resolveBin('agent-browser', { platform: 'win32', env: { PATH: dir, PATHEXT: '.EXE;.CMD' } }), join(dir, 'agent-browser.cmd'));
+});
+
+test('isLocalUrl is true only for this machine', () => {
+  for (const u of ['http://127.0.0.1:8000/api', 'http://localhost:4200', 'http://[::1]:3000', 'http://app.localhost']) assert.equal(isLocalUrl(u), true, u);
+  for (const u of ['https://shared-dev.example.com/api/', 'http://10.0.0.5', 'not a url', '']) assert.equal(isLocalUrl(u), false, u);
 });

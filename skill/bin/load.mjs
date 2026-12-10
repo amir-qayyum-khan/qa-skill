@@ -2,7 +2,7 @@
 // Usage: node load.mjs <runDir> [--plan] [--yes]   (--plan prints what would run; --yes = user approved a stage run)
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { loadConfig, runCmd, readJson, writeJson, isMain } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl } from '../lib/util.mjs';
 
 /**
  * Resolve the load target. Only the two configured names are allowed, never a raw URL.
@@ -167,11 +167,14 @@ export async function runLoad(runDir, { planOnly = false, yes = false } = {}) {
   const map = readJson(join(runDir, 'map.json'), { endpoints: [] });
   const { run: eps, skipped } = planLoad(map.endpoints ?? [], cfg.load.vars ?? {}, run.flags ?? []);
   const base = { target: run.target ?? 'local', baseUrl: limits.baseUrl, vus: limits.maxVus, duration: limits.maxDuration, endpoints: eps, skipped };
+  base.shared = base.target === 'stage' || !isLocalUrl(limits.baseUrl);
   if (planOnly) return base;
 
   const write = (o) => { const r = { ...base, ...o }; writeJson(join(runDir, 'load.json'), r); return r; };
-  if (base.target === 'stage' && (run.flags ?? []).includes('--load-writes')) return write({ status: 'error', reason: 'write endpoints are never load tested on stage' });
-  if (base.target === 'stage' && !yes) return write({ status: 'error', reason: 'stage load needs an explicit yes (--yes)' });
+  // A "local" target that points at a dev/stage host is still someone else's server.
+  const shared = base.target === 'stage' || !isLocalUrl(limits.baseUrl);
+  if (shared && (run.flags ?? []).includes('--load-writes')) return write({ status: 'error', reason: `write endpoints are never load tested on ${base.target === 'stage' ? 'stage' : 'a shared server'}` });
+  if (shared && !yes) return write({ status: 'error', reason: base.target === 'stage' ? 'stage load needs an explicit yes (--yes)' : `${limits.baseUrl} is a shared server, not this machine: load needs an explicit yes (--yes)` });
   if (base.target === 'local' && !cfg.app?.backendUrl) return write({ status: 'skipped', reason: 'no backend configured' });
   if (!eps.length) return write({ status: 'skipped', reason: 'no loadable endpoints in feature map' });
   if (base.target === 'local' && readJson(join(runDir, 'preflight.json'), {}).backend?.up === false) return write({ status: 'skipped', reason: 'backend not reachable' });

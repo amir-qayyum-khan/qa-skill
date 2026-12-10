@@ -106,7 +106,7 @@ test('collect attaches non-empty videos and records a warning when ffprobe/ffmpe
   writeFileSync(join(dir, 'videos', 'A.mp4'), 'fake-mp4-bytes');
   writeFileSync(join(dir, 'videos', 'B.mp4'), '');
   markFilm(dir, 'A', 'done');
-  markFilm(dir, 'B', 'done');
+  markFilm(dir, 'B', 'partial'); // an empty file: mark done would be refused
   const res = collectFilm(dir, { env: { PATH: '' } });
   assert.equal(res.items[0].status, 'done');
   assert.deepEqual(res.items[0].files, [{ href: 'videos/A.mp4', width: 1280, height: 720, duration: null }]);
@@ -142,4 +142,14 @@ test('the session script restores only this origin, only missing keys, and is va
   assert.equal(run('http://a.test', ss), 'restored 1');
   assert.equal(store.get('samluser'), '{"k":"v\'q"}');
   assert.equal(run('http://a.test', ss), 'restored 0');
+});
+
+test('mark done is refused when the video was never recorded, and planFilm flags shared servers', () => {
+  const dir = filmRun();
+  assert.throws(() => markFilm(dir, 'A', 'done'), /recording failed/);
+  markFilm(dir, 'A', 'partial', '2', 'ok');
+  writeFileSync(join(dir, 'videos', 'A.mp4'), 'x');
+  markFilm(dir, 'A', 'done');
+  assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'https://shared-dev.example.com/api/' } }).shared, true);
+  assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'http://localhost:8000/api/' } }).shared, false);
 });

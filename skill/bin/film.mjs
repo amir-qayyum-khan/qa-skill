@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadConfig, runCmd, readJson, writeJson, isMain, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
 
 function runSyncCross(cmd, opts = {}) {
   const spec = buildSpawnSpec(cmd, { env: opts.env ?? process.env });
@@ -50,7 +50,9 @@ export function planFilm(cases, cfg) {
     const safe = String(c.id).replace(/[^\w.-]+/g, '-');
     return { id: c.id, title: c.title, session: `film-${safe}`, video: `videos/${safe}.mp4` };
   });
-  return { width, height, mode: cfg.film?.video === false ? 'images' : 'video', items };
+  // On a shared server (any non-local app or API URL) the film must not save, book, send or delete anything.
+  const shared = [cfg.app?.frontendUrl, cfg.app?.backendUrl].some((u) => u && !isLocalUrl(u));
+  return { width, height, mode: cfg.film?.video === false ? 'images' : 'video', shared, items };
 }
 
 /**
@@ -97,6 +99,12 @@ const STATUSES = ['done', 'partial', 'failed'];
 export function markFilm(runDir, stem, status, stoppedAt, note) {
   if (!stem || stem !== basename(stem)) throw new Error(`bad case name: ${stem}`);
   if (!STATUSES.includes(status)) throw new Error(`status must be ${STATUSES.join('|')}`);
+  // "done" with no recording would hide a failed recorder until the report shows an empty case.
+  const plan = readJson(join(runDir, 'videos', 'plan.json'), null);
+  if (status === 'done' && plan && plan.mode !== 'images'
+    && ![`${stem}.mp4`, `${stem}-a.mp4`, `${stem}-b.mp4`].some((n) => existsSync(join(runDir, 'videos', n)) && statSync(join(runDir, 'videos', n)).size > 0)) {
+    throw new Error(`no video file videos/${stem}.mp4: the recording failed. Fix it and run the case again; do not mark it done`);
+  }
   const n = Number(stoppedAt);
   writeJson(join(runDir, 'videos', `${stem}.json`), { status, ...(stoppedAt !== undefined && Number.isFinite(n) ? { stoppedAt: n } : {}), ...(note ? { note } : {}) });
 }

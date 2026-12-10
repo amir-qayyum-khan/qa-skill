@@ -124,6 +124,18 @@ function isFile(p) {
  * @param {{platform?:string, env?:Record<string,string>}} [opts]
  * @returns {string|null}
  */
+/**
+ * Is this URL on the developer's own machine? Anything else (a dev/stage/prod host) is a shared server.
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function isLocalUrl(url) {
+  try {
+    const h = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    return ['localhost', '127.0.0.1', '::1', 'host.docker.internal'].includes(h) || h.endsWith('.localhost');
+  } catch { return false; }
+}
+
 export function resolveBin(name, { platform = process.platform, env = process.env } = {}) {
   if (!name) return null;
   const hasPathSep = name.includes('/') || (platform === 'win32' && name.includes('\\'));
@@ -141,7 +153,8 @@ export function resolveBin(name, { platform = process.platform, env = process.en
   const pathExts = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
   const candidates = hasExt
     ? [name]
-    : [...new Set([name, ...pathExts.map((e) => name + e.toLowerCase()), ...pathExts.map((e) => name + e), `${name}.ps1`, `${name}.PS1`])];
+    // The bare name goes last: npm installs an extensionless shell script next to name.cmd, and Node cannot spawn it.
+    : [...new Set([...pathExts.map((e) => name + e.toLowerCase()), ...pathExts.map((e) => name + e), `${name}.ps1`, `${name}.PS1`, name])];
 
   if (hasPathSep) return candidates.find(isFile) ?? null;
   const dirs = (env.PATH || env.Path || '').split(';').filter(Boolean);

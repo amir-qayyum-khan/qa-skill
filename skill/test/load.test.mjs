@@ -215,3 +215,18 @@ test('local load is skipped with a clear reason when no backend is configured', 
     assert.deepEqual([r.status, r.reason], ['skipped', 'no backend configured']);
   } finally { delete process.env.QA_PROJECTS_DIR; }
 });
+
+test('a "local" target that points at a dev host needs a yes and never gets write endpoints', async () => {
+  const projects = setupSampleProject();
+  const f = join(projects, 'sample', 'qa.config.json');
+  writeFileSync(f, readFileSync(f, 'utf8').replace('"baseUrl":"http://127.0.0.1:8000/api"', '"baseUrl":"https://shared-dev.example.com/api"'));
+  process.env.QA_PROJECTS_DIR = projects;
+  try {
+    const dir = stageRun(['--target', 'local']);
+    writeFileSync(join(dir, 'run.json'), JSON.stringify({ project: 'sample', feature: 'billing', startedAt: '2026-11-20T00:00:00Z', target: 'local', flags: [], cwd: '/x' }));
+    const r = await runLoad(dir, {});
+    assert.equal(r.status, 'error');
+    assert.match(r.reason, /shared server/);
+    assert.equal((await runLoad(dir, { planOnly: true })).shared, true);
+  } finally { delete process.env.QA_PROJECTS_DIR; }
+});
