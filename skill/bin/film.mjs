@@ -1,6 +1,7 @@
 // Step 5b: film each manual case. qa-film drives agent-browser through the steps and records them.
 // Usage:
-//   node film.mjs <runDir> prepare           fresh login + videos/plan.json
+//   node film.mjs <runDir|latest> prepare [--all] [--ids a,b]   fresh login + videos/plan.json; cases already filmed ok get skip:true unless --all
+//   node film.mjs <runDir|latest> where      print the run folder (latest = newest run for this project)
 //   node film.mjs session <runDir> <session>   put the saved sessionStorage login into the open page (apps that keep their login there)
 //   node film.mjs <runDir> login             fresh login only (the token lasts 15 min; run before each case)
 //   node film.mjs caption <session> <text>   show a caption bar on the page being recorded
@@ -9,6 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { latestRunDir } from './files.mjs';
 import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
 
 function runSyncCross(cmd, opts = {}) {
@@ -183,22 +185,29 @@ export async function refreshLogin(runDir, cfg = loadConfig(readJson(join(runDir
 }
 
 /**
- * Fresh login plus videos/plan.json.
+ * Fresh login plus videos/plan.json. Cases that already have a good recording are marked `skip` (so a rerun
+ * films only what is missing, partial or failed), unless `all`. `ids` limits the run to those cases.
  * @param {string} runDir
+ * @param {{all?:boolean, ids?:string[]}} [opts]
  * @returns {Promise<{plan:object, baseUrl:string}>}
  */
-export async function prepareFilm(runDir) {
+export async function prepareFilm(runDir, { all = false, ids } = {}) {
   const cfg = loadConfig(readJson(join(runDir, 'run.json')).project);
   const plan = planFilm(readJson(join(runDir, 'cases.json'), []), cfg);
   if (!plan.items.length) return { plan, baseUrl: '' };
+  const prior = readJson(join(runDir, 'videos', 'index.json'), { items: [] }).items ?? [];
+  const good = new Set(all ? [] : prior.filter((i) => i.status === 'done' && (i.files?.length || i.images?.length)).map((i) => i.id));
+  for (const it of plan.items) if (good.has(it.id) || (ids && !ids.includes(it.id))) it.skip = true;
+  if (plan.items.every((i) => i.skip)) return { plan, baseUrl: '' };
   const baseUrl = await refreshLogin(runDir, cfg);
   writeJson(join(runDir, 'videos', 'plan.json'), { ...plan, baseUrl });
   return { plan, baseUrl };
 }
 
 if (isMain(import.meta.url)) {
-  const [a, b, ...rest] = process.argv.slice(2);
+  const [a0, b, ...rest] = process.argv.slice(2);
   try {
+    const a = a0 === 'latest' ? latestRunDir(process.cwd()) : a0;
     if (a === 'caption') {
       const r = runSyncCross(['agent-browser', '--session', b, 'eval', captionJs(rest.join(' '))], { encoding: 'utf8' });
       console.log(r.status === 0 ? 'caption ok' : `caption error: ${(r.stderr || r.stdout).trim()}`);
@@ -209,9 +218,14 @@ if (isMain(import.meta.url)) {
       const r = runSyncCross(['agent-browser', '--session', rest[0], 'eval', sessionJs(saved)], { encoding: 'utf8' });
       console.log(r.status === 0 ? `session ${(r.stdout || '').trim()}` : `session error: ${(r.stderr || r.stdout).trim()}`);
       process.exitCode = r.status === 0 ? 0 : 1;
+    } else if (b === 'where') {
+      console.log(a);
     } else if (b === 'prepare') {
-      const { plan, baseUrl } = await prepareFilm(a);
-      console.log(plan.items.length ? `film plan: ${plan.items.length} manual cases · ${plan.mode === 'images' ? 'screenshots, no video' : `${plan.width}x${plan.height}`} · ${baseUrl} · login ready` : 'film plan: no manual cases');
+      const i = rest.indexOf('--ids');
+      const { plan, baseUrl } = await prepareFilm(a, { all: rest.includes('--all'), ids: i >= 0 ? String(rest[i + 1] ?? '').split(',').filter(Boolean) : undefined });
+      const todo = plan.items.filter((x) => !x.skip).length;
+      if (plan.items.length && !todo) console.log(`film plan: all ${plan.items.length} cases already filmed (use --all to redo)`);
+      else console.log(plan.items.length ? `film plan: ${todo} of ${plan.items.length} manual cases to film · ${plan.mode === 'images' ? 'screenshots, no video' : `${plan.width}x${plan.height}`} · ${baseUrl} · login ready` : 'film plan: no manual cases');
     } else if (b === 'mark') {
       const [stem, status, stoppedAt, ...note] = rest;
       markFilm(a, stem, status, stoppedAt, note.join(' ') || undefined);

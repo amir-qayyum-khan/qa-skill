@@ -153,3 +153,28 @@ test('mark done is refused when the video was never recorded, and planFilm flags
   assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'https://shared-dev.example.com/api/' } }).shared, true);
   assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'http://localhost:8000/api/' } }).shared, false);
 });
+
+test('prepareFilm skips cases that already have a good recording unless --all, and honours ids', async () => {
+  const { prepareFilm } = await import('../bin/film.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'qa-prep-'));
+  const projects = join(root, 'projects');
+  const e2e = join(root, 'e2e');
+  mkdirSync(join(projects, 'p'), { recursive: true });
+  mkdirSync(join(e2e, '.auth'), { recursive: true });
+  writeFileSync(join(e2e, 'cli.mjs'), `import {mkdirSync,writeFileSync} from 'node:fs'; mkdirSync('.auth',{recursive:true}); writeFileSync('.auth/storageState.json', JSON.stringify({origins:[{origin:'http://x',localStorage:[]}]}));`);
+  writeFileSync(join(projects, 'p', 'qa.config.json'), JSON.stringify({ name: 'p', root, rulesFiles: [], repos: {}, app: { frontendUrl: 'http://127.0.0.1:1' }, e2e: { dir: e2e, cli: 'node cli.mjs', envFile: '.env.e2e', storageState: '.auth/storageState.json' }, checks: [], load: {}, features: {} }));
+  process.env.QA_PROJECTS_DIR = projects;
+  try {
+    const dir = join(root, 'run');
+    mkdirSync(join(dir, 'videos'), { recursive: true });
+    writeFileSync(join(dir, 'run.json'), JSON.stringify({ project: 'p' }));
+    writeFileSync(join(dir, 'cases.json'), JSON.stringify([{ id: 'A', type: 'manual' }, { id: 'B', type: 'manual' }, { id: 'C', type: 'manual' }]));
+    writeFileSync(join(dir, 'videos', 'index.json'), JSON.stringify({ items: [{ id: 'A', status: 'done', files: [{ href: 'videos/A.mp4' }] }, { id: 'B', status: 'partial', files: [{ href: 'videos/B.mp4' }] }] }));
+    const skips = (p) => p.items.filter((i) => i.skip).map((i) => i.id);
+    assert.deepEqual(skips((await prepareFilm(dir)).plan), ['A']);
+    assert.deepEqual(skips((await prepareFilm(dir, { all: true })).plan), []);
+    assert.deepEqual(skips((await prepareFilm(dir, { ids: ['C'] })).plan), ['A', 'B']);
+    writeFileSync(join(dir, 'videos', 'index.json'), JSON.stringify({ items: ['A', 'B', 'C'].map((id) => ({ id, status: 'done', files: [{}] })) }));
+    assert.equal((await prepareFilm(dir)).baseUrl, '', 'nothing to film: no login');
+  } finally { delete process.env.QA_PROJECTS_DIR; }
+});

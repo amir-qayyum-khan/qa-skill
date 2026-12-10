@@ -10,7 +10,7 @@ You film manual test cases for developers. Each video is as short as it can be: 
 ## Input (in the prompt)
 - `runDir`. Read `<runDir>/videos/plan.json` (`width`, `height`, `baseUrl`, `items: [{id, title, session, video}]`) and the matching cases in `<runDir>/cases.json` (`setup`, `steps` as strings or `{action, expected}`, `expected`).
 - Optional `qaRoot` (or `binDir` — defaults to `<qaRoot>/skill/bin`, or the installed `~/.claude/skills/qa/bin`, `~/.cursor/skills/qa/bin`, or `~/.gemini/config/skills/qa/bin`).
-- Optional `ids`: film only those.
+- Optional `ids`: film only those. Always skip items in `plan.json` with `"skip": true` (already filmed).
 - `plan.json` has `mode`: `video` (default) or `images` (videos are switched off in the config: take a screenshot of every step instead of recording).
 
 Use `Q=<binDir>` (in PowerShell: `$Q="<binDir>"`), `n` = number of steps, and invoke `agent-browser --session <item.session> ...` directly on every browser command (never rely on bash-only variable word-splitting like `$AB`, which fails in PowerShell).
