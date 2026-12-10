@@ -76,3 +76,16 @@ test('the video config overrides video on every entry in base.projects while pre
   assert.deepEqual(merged.projects[0].use.video, { mode: 'on', size: { width: 1280, height: 720 } });
   assert.deepEqual(merged.projects[0].use.viewport, { width: 800, height: 600 });
 });
+
+test('with videos off the config records screenshots and no video, on top-level use and every project', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-pw-off-'));
+  writeFileSync(join(dir, 'playwright.config.mjs'), `export default { timeout: 20000, use: { video: 'on' }, projects: [{ name: 'c', use: { video: 'on', viewport: { width: 800, height: 600 } } }] };`);
+  const gen = videoConfig('playwright.config.mjs', { width: 1280, height: 720 }, false).replace('./playwright.config', './playwright.config.mjs');
+  assert.doesNotMatch(gen, /1\.5/);
+  writeFileSync(join(dir, 'qa-off.mjs'), gen);
+  const { default: merged } = await import(pathToFileURL(join(dir, 'qa-off.mjs')).href);
+  assert.equal(merged.timeout, 20000);
+  assert.deepEqual([merged.use.video, merged.use.screenshot], ['off', 'on']);
+  assert.deepEqual([merged.projects[0].use.video, merged.projects[0].use.screenshot], ['off', 'on']);
+  assert.deepEqual(merged.projects[0].use.viewport, { width: 800, height: 600 });
+});

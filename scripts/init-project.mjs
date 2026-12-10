@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { playwrightState } from '../skill/bin/preflight.mjs';
 import { QA_ROOT, isMain, toPosix, writeJson } from '../skill/lib/util.mjs';
 
 const PW_CONFIG_NAMES = [
@@ -16,8 +18,16 @@ const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8000/api/';
 const envExample = (url) => `# Copy to .env.e2e and fill in real test credentials and seeded IDs.
 # Never commit .env.e2e or .auth/storageState.json.
 E2E_BASE_URL=${url}
+# E2E_USERNAME also works when the login is a username, not an email.
 E2E_USER_EMAIL=qa-tester@example.com
 E2E_USER_PASSWORD=change-me
+# Login form overrides (only if the automatic detection fails):
+# E2E_LOGIN_URL=/login
+# E2E_USER_SELECTOR=#username
+# E2E_PASSWORD_SELECTOR=#password
+# E2E_SUBMIT_SELECTOR=button.login
+# Captcha, OTP or SSO: sign in by hand once in a visible browser; the login is then reused.
+# E2E_LOGIN_MANUAL=1
 E2E_ORG_ID=1
 E2E_ITEM_ID=1
 `;
@@ -42,37 +52,7 @@ export default defineConfig({
 });
 `;
 
-const starterGlobalSetup = (url) => `import { chromium } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
-
-// Starter Playwright globalSetup: signs in on EVERY run and saves .auth/storageState.json.
-// Adjust the selectors below if your login form is not a plain email + password form.
-try { process.loadEnvFile('.env.e2e'); } catch { /* .env.e2e is optional when the variables are already set */ }
-
-export default async function globalSetup() {
-  const email = process.env.E2E_USER_EMAIL;
-  const password = process.env.E2E_USER_PASSWORD;
-  if (!email || !password) {
-    throw new Error('E2E_USER_EMAIL and E2E_USER_PASSWORD must be set (copy .env.e2e.example to .env.e2e).');
-  }
-  mkdirSync('.auth', { recursive: true });
-  const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage();
-    await page.goto(process.env.E2E_BASE_URL || '${url}');
-    await page.locator('input[type="email"], input[name*="email" i], input[name*="user" i], input[type="text"]').first().fill(email);
-    await page.locator('input[type="password"]').first().fill(password);
-    await page.locator('button[type="submit"], input[type="submit"]').first().click();
-    await page.waitForLoadState('networkidle');
-    if (await page.locator('input[type="password"]').first().isVisible().catch(() => false)) {
-      throw new Error('Login failed: the password field is still visible. Check the credentials or adjust global-setup.ts.');
-    }
-    await page.context().storageState({ path: '.auth/storageState.json' });
-  } finally {
-    await browser.close();
-  }
-}
-`;
+const template = (name, url) => readFileSync(join(QA_ROOT, 'skill', 'template', name), 'utf8').replaceAll('__URL__', url);
 
 /**
  * Inspect `<projectDir>` for `frontend/` and `backend/` subdirectories to suggest repos and e2e path.
@@ -161,9 +141,25 @@ function updateGitignore(path, created, skipped) {
 }
 
 /**
+ * Install @playwright/test and Chromium into the e2e folder only. A package.json is created there first, so
+ * npm never edits the app's own package.json further up the tree.
+ * @returns {'installed'|'failed'}
+ */
+function installPlaywright(e2eDir, created) {
+  const pkg = join(e2eDir, 'package.json');
+  if (!existsSync(pkg)) { writeFileSync(pkg, '{\n  "name": "qa-e2e",\n  "private": true\n}\n'); created.push(pkg); }
+  const run = (args) => spawnSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', args, { cwd: e2eDir, stdio: 'inherit', shell: process.platform === 'win32' });
+  const npm = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['i', '-D', '@playwright/test'], { cwd: e2eDir, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (npm.status !== 0 || run(['playwright', 'install', 'chromium']).status !== 0) return 'failed';
+  created.push(join(e2eDir, 'node_modules (Playwright + Chromium)'));
+  return 'installed';
+}
+
+/**
  * Create missing e2e folders, `.env.e2e.example`, starter Playwright files (only if absent),
  * and `projects/<name>/qa.config.json` without overwriting any existing file.
- * @param {{projectDir:string, projectName?:string, projectsRoot?:string, e2eSubdir?:string}} opts
+ * `refreshLogin` also replaces an existing global-setup.ts with the current template.
+ * @param {{projectDir:string, projectName?:string, projectsRoot?:string, e2eSubdir?:string, refreshLogin?:boolean}} opts
  * @returns {{projectName:string, projectDir:string, e2eDir:string, configPath:string, created:string[], skipped:string[]}}
  */
 export function initProject({
@@ -173,6 +169,8 @@ export function initProject({
   e2eSubdir,
   frontendUrl = DEFAULT_FRONTEND_URL,
   backendUrl = DEFAULT_BACKEND_URL,
+  refreshLogin = false,
+  install = false,
 } = {}) {
   if (!frontendUrl && !backendUrl) throw new Error('Need at least one of frontendUrl or backendUrl');
   if (!projectDir) throw new Error('projectDir is required');
@@ -213,8 +211,18 @@ export function initProject({
     skipped.push(`${join(e2eDir, 'playwright.config.*')} (existing Playwright config kept)`);
   } else {
     writeIfMissing(join(e2eDir, 'playwright.config.ts'), starterPwConfig(frontendUrl || DEFAULT_FRONTEND_URL));
-    writeIfMissing(join(e2eDir, 'global-setup.ts'), starterGlobalSetup(frontendUrl || DEFAULT_FRONTEND_URL));
+    writeIfMissing(join(e2eDir, 'global-setup.ts'), template('global-setup.ts', frontendUrl || DEFAULT_FRONTEND_URL));
   }
+
+  // Restores sessionStorage logins (storageState cannot). Harmless for apps that do not use it.
+  writeIfMissing(join(e2eDir, 'fixtures', 'session.ts'), template('session-fixture.ts', ''));
+  if (refreshLogin) {
+    writeFileSync(join(e2eDir, 'global-setup.ts'), template('global-setup.ts', frontendUrl || DEFAULT_FRONTEND_URL));
+    created.push(`${join(e2eDir, 'global-setup.ts')} (login script replaced)`);
+  }
+
+  let installed = 'skipped';
+  if (install && playwrightState(e2eDir) === 'missing') installed = installPlaywright(e2eDir, created);
 
   const configPath = join(projectsRoot, name, 'qa.config.json');
   if (existsSync(configPath)) {
@@ -224,7 +232,7 @@ export function initProject({
     created.push(configPath);
   }
 
-  return { projectName: name, projectDir: absProject, e2eDir, configPath, created, skipped };
+  return { projectName: name, projectDir: absProject, e2eDir, configPath, created, skipped, installed };
 }
 
 function parseArgs(argv) {
@@ -232,6 +240,7 @@ function parseArgs(argv) {
   let projectName;
   let e2eSubdir;
   const urls = {};
+  let noInstall = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--name' && argv[i + 1]) projectName = argv[++i];
@@ -242,11 +251,13 @@ function parseArgs(argv) {
     else if (a.startsWith('--frontend-url=')) urls.frontendUrl = a.slice('--frontend-url='.length);
     else if (a === '--backend-url' && argv[i + 1]) urls.backendUrl = argv[++i];
     else if (a.startsWith('--backend-url=')) urls.backendUrl = a.slice('--backend-url='.length);
+    else if (a === '--refresh-login') urls.refreshLogin = true;
+    else if (a === '--no-install') noInstall = true;
     else if (a === '--no-frontend') urls.frontendUrl = null;
     else if (a === '--no-backend') urls.backendUrl = null;
     else if (!a.startsWith('-')) projectDir ||= a;
   }
-  return { projectDir: projectDir || process.cwd(), projectName, e2eSubdir, ...urls };
+  return { projectDir: projectDir || process.cwd(), projectName, e2eSubdir, install: !noInstall, ...urls };
 }
 
 if (isMain(import.meta.url)) {
@@ -255,6 +266,7 @@ if (isMain(import.meta.url)) {
     console.log(`Initialized QA structure for "${res.projectName}" (${res.projectDir}):`);
     for (const p of res.created) console.log(`  + created: ${p}`);
     for (const p of res.skipped) console.log(`  = kept:    ${p}`);
+    if (res.installed === 'failed') console.log('\nPlaywright install FAILED. In the e2e folder run: npm i -D @playwright/test && npx playwright install chromium');
     console.log('\nNext steps:');
     console.log(`  1. Copy ${join(res.e2eDir, '.env.e2e.example')} to ${join(res.e2eDir, '.env.e2e')} and fill in test credentials.`);
     console.log(`  2. Edit ${res.configPath} with your app URLs, checks, and features.`);

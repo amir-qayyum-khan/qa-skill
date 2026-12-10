@@ -260,15 +260,20 @@ const videos = (atts) => atts.filter((a) => a.href && a.contentType?.startsWith(
   .map((a) => `<video controls preload="metadata" src="${esc(a.href)}"></video>`).join('');
 
 /**
- * The walkthrough video(s) qa-film recorded for a manual case, with a note when it stopped early.
+ * The walkthrough video(s) qa-film recorded for a manual case (or, with videos off, one screenshot per step),
+ * with a note when it stopped early.
  * @param {object|undefined} v entry from videos/index.json
- * @returns {string} HTML, or '' when there is no video
+ * @returns {string} HTML, or '' when there is nothing recorded
  */
 const filmHtml = (v) => {
   const files = (v?.files ?? []).filter((f) => f?.href);
-  if (!files.length) return '';
+  const shots = (v?.images ?? []).filter((f) => f?.href);
+  if (!files.length && !shots.length) return '';
   const stop = v.status === 'partial' || v.status === 'failed'
-    ? `<p class="muted">Stopped at step ${esc(v.stoppedAt ?? '?')}${v.note ? `: ${esc(String(v.note).replace(/[.\s]+$/, ''))}` : ''}. The video shows the steps up to there.</p>` : '';
+    ? `<p class="muted">Stopped at step ${esc(v.stoppedAt ?? '?')}${v.note ? `: ${esc(String(v.note).replace(/[.\s]+$/, ''))}` : ''}. The ${files.length ? 'video' : 'screenshots show'} ${files.length ? 'shows ' : ''}the steps up to there.</p>` : '';
+  if (!files.length) {
+    return `<h4>Screenshots</h4>${stop}<div class="shots">${shots.map((f) => `<figure><a href="${esc(f.href)}"><img src="${esc(f.href)}" alt="Step ${esc(f.step)}" loading="lazy"></a><figcaption>Step ${esc(f.step)}</figcaption></figure>`).join('')}</div>`;
+  }
   const label = files.length > 1 ? (i) => `<p class="muted">Browser ${String.fromCharCode(65 + i)}</p>` : () => '';
   return `<h4>Walkthrough video</h4>${stop}${files.map((f, i) => `${label(i)}<video controls preload="metadata" src="${esc(f.href)}"></video>`).join('')}`;
 };
@@ -342,6 +347,7 @@ function pages(d) {
   if (d.map.rejected?.length) notices.push(`${d.map.rejected.length} mapped path(s) were rejected as invalid.`);
   const missingVideoTools = d.preflight?.tools
     ? [['agentBrowser', 'agent-browser'], ['ffmpeg', 'ffmpeg'], ['ffprobe', 'ffprobe']]
+      .filter(([k]) => d.preflight.video !== false || k === 'agentBrowser')
       .filter(([k]) => d.preflight.tools[k] === false)
       .map(([, label]) => label)
     : [];
@@ -395,7 +401,7 @@ ${trendTable(d.trend)}
     ]))}`
     : notRun(mu?.reason ?? 'not selected (use --mutation)');
   const hasPwVideo = tests.some((t) => t.attachments.some((a) => a.href && a.contentType?.startsWith('video/')));
-  const pwNotice = d.pw && tests.length && !hasPwVideo
+  const pwNotice = d.pw && tests.length && !hasPwVideo && d.preflight?.video !== false
     ? '<p class="notice">No Playwright videos were attached in this run. Run E2E tests via <code>pw.mjs</code> so every test records video.</p>'
     : '';
   const testsPage = `<h2>End-to-end (Playwright)</h2>${pwNotice}${e2e}<h2>Unit tests</h2>${unitTable}<h2>Coverage</h2>${covTable}${fillTable}<h2>Mutation (sampled)</h2>${mutation}`;
@@ -425,11 +431,11 @@ ${table(['Endpoint', 'p50', 'p95', 'p99', 'Errors', 'Req/s', 'Result'], d.load.e
   const issuesPage = (all.length ? filters + table(ISSUE_HEAD, all.map(issueRow), 'issues') : '<p class="muted">None.</p>') + proof;
 
   const manualCases = d.cases.filter((c) => c.type === 'manual');
-  const hasManualVideo = manualCases.some((c) => (d.film.get(c.id)?.files ?? []).some((f) => f?.href));
+  const hasManualVideo = manualCases.some((c) => [...(d.film.get(c.id)?.files ?? []), ...(d.film.get(c.id)?.images ?? [])].some((f) => f?.href));
   const manualNotices = [
     d.filmMeta?.warning ? `<p class="notice">${esc(d.filmMeta.warning)}</p>` : '',
     manualCases.length && !hasManualVideo
-      ? `<p class="notice">No manual case recordings were attached (${d.preflight?.tools?.agentBrowser === false ? '<code>agent-browser</code> is not installed on PATH; install it with <code>node scripts/setup-prereqs.mjs --install</code>' : 'the filming step (<code>film.mjs</code> / <code>qa-film</code>) did not run or produced no .mp4 files'}).</p>`
+      ? `<p class="notice">No manual case recordings were attached (${d.preflight?.tools?.agentBrowser === false ? '<code>agent-browser</code> is not installed on PATH; install it with <code>node scripts/setup-prereqs.mjs --install</code>' : `the filming step (<code>film.mjs</code> / <code>qa-film</code>) did not run or produced no ${d.preflight?.video === false ? 'screenshots' : '.mp4 files'}`}).</p>`
       : '',
   ].join('');
   const manual = `${manualNotices}${manualCases.length ? `<p class="lead">${manualCases.length} cases to check by hand. Follow the steps in order; after each one, compare the screen with "You should see". Tick a case when it behaves as expected.</p>` + manualCases.map((c) => `<section class="case"><label><input type="checkbox"> <strong>${esc(c.id)}</strong> ${esc(c.title)}</label>

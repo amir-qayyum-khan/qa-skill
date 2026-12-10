@@ -32,6 +32,14 @@ When you run `/qa <feature>`, it:
 
 ## Quickstart (Step by Step)
 
+> **TL;DR — you only do three things yourself:**
+> 1. `node install.mjs` (once, then restart your IDE).
+> 2. `/qa-init` in your project. It scaffolds `e2e/` **and installs Playwright + Chromium for you**. No manual `npm i`.
+> 3. Copy `e2e/.env.e2e.example` to `e2e/.env.e2e` and put in a real test login, start your app, then run `/qa <feature>`.
+>
+> Login works for email **or username** forms and for apps that keep the session in `sessionStorage`. Captcha, OTP or SSO? Set `E2E_LOGIN_MANUAL=1` in `.env.e2e` and sign in by hand once.
+> Don't want videos? Add `"film": { "video": false }` to `qa.config.json` and the report shows screenshots instead.
+
 ### Step 1 — Clone & install the skills
 
 ```bash
@@ -60,6 +68,8 @@ Restart your IDE or terminal after installing so `PATH` picks up the new tools.
 
 ### Step 3 — Set up your project folders & config (`/qa-init`)
 
+> **Automatic:** this step also installs `@playwright/test` and Chromium into `e2e/` (its own `package.json`; your app's `package.json` is never touched). It can take a few minutes. Use `--no-install` to skip it.
+
 From your project root inside Claude Code, Cursor, or Antigravity, run:
 
 ```text
@@ -76,12 +86,15 @@ node scripts/init-project.mjs /path/to/your-app
 This auto-detects single-repo vs `frontend/` + `backend/` layout and creates **only missing** folders/files (never overwriting existing project files):
 - `e2e/specs/`, `e2e/catalog/`, `e2e/fixtures/`, `e2e/.auth/`
 - `e2e/.env.e2e.example`, `e2e/catalog/README.md`, and `e2e/.gitignore` (ignoring `.env.e2e` and `.auth/`)
+- Playwright + Chromium installed into `e2e/` (own `package.json`; skip with `--no-install`)
 - Starter `e2e/playwright.config.ts` and `e2e/global-setup.ts` (only if no `playwright.config.*` exists yet)
 - `projects/<your-app>/qa.config.json` (gitignored inside `qa-skill`)
 
 Open `projects/<your-app>/qa.config.json` and fill in your real `app` URLs, `checks`, and `features`.
 
 ### Step 4 — Create `e2e/.env.e2e` & start your app
+
+> **This is the one thing you must do by hand: real test credentials.** `/qa` warns `NOT SIGNED IN` if the login fails and saves `e2e/.auth/login-failure.png` showing why.
 
 Copy `e2e/.env.e2e.example` to `e2e/.env.e2e` and enter real test credentials and seeded IDs, then start your backend and frontend servers. (See [E2E Setup, Folder Structure & `.env.e2e`](#e2e-setup-folder-structure--enve2e) below.)
 
@@ -132,7 +145,9 @@ Playwright E2E tests, load testing, and manual walkthrough filming all use the `
 ```text
 <root>/frontend/e2e/               ← e2e.dir (or <root>/e2e/ in single-repo apps)
 ├── playwright.config.ts           ← e2e.config (optional, defaults to playwright.config.ts)
-├── global-setup.ts                ← logs in once and writes storageState
+├── global-setup.ts                ← logs in once; saves storageState + sessionStorage (works with username/email forms, custom buttons, captcha via manual mode)
+├── fixtures/session.ts            ← restores a sessionStorage login; import { test, expect } from it
+│                                    (existing project with an older global-setup.ts: node scripts/init-project.mjs --refresh-login)
 ├── .env.e2e                       ← e2e.envFile (gitignored real test credentials & IDs)
 ├── .env.e2e.example               ← e2e.envExample (committed template without secrets)
 ├── .gitignore                     ← ignores .env.e2e and .auth/
@@ -155,8 +170,10 @@ Playwright E2E tests, load testing, and manual walkthrough filming all use the `
 ```dotenv
 # Base URL and seeded test account
 E2E_BASE_URL=http://127.0.0.1:4200
-E2E_USER_EMAIL=qa-tester@example.com
+E2E_USER_EMAIL=qa-tester@example.com   # or E2E_USERNAME for username logins
 E2E_USER_PASSWORD=your-test-password
+# Only if automatic login detection fails: E2E_LOGIN_URL, E2E_USER_SELECTOR, E2E_PASSWORD_SELECTOR, E2E_SUBMIT_SELECTOR
+# Captcha / OTP / SSO: E2E_LOGIN_MANUAL=1 (sign in by hand once; the login is reused)
 
 # Seeded IDs used by E2E specs and k6 load paths (e.g. /orgs/${E2E_ORG_ID}/items/${E2E_ITEM_ID})
 E2E_ORG_ID=426
@@ -178,11 +195,14 @@ E2E_ITEM_ID=101
 
 ## Video Recording
 
+> **Videos not wanted (or not working)?** Set `"film": { "video": false }` in `projects/<app>/qa.config.json`. Every test and manual step is then shown as a screenshot, and `ffmpeg`/`ffprobe` are not needed.
+
 Every full `/qa` run records and embeds videos directly in the HTML report:
 
 - **Automated Playwright E2E videos:** `pw.mjs` writes a temporary Playwright config that forces `video: 'on'` (default `1280x720`) across both top-level `use` and all `projects[].use` entries, attaching `.webm` recordings to the **Tests** and **Cases** tabs (then deletes the temp config).
 - **Manual walkthrough videos:** `qa-film` + `film.mjs` drive `agent-browser` step by step to record captioned `720p` `.mp4` walkthroughs for manual test cases, embedded in the **Manually tested** and **Cases** tabs. If `ffprobe` or `ffmpeg` is missing, non-empty `.mp4` files are still attached unscaled and a notice appears in the report.
 - **Custom resolution:** Add `"film": { "width": 1920, "height": 1080 }` to `qa.config.json` to override `1280x720`.
+- **Videos off, images instead:** Add `"film": { "video": false }`. Playwright then records a screenshot of every test, `qa-film` takes a screenshot of every manual step (with its caption), and the report shows the images. `ffmpeg`/`ffprobe` are no longer needed; `agent-browser` still is for manual cases.
 
 ---
 

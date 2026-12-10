@@ -44,7 +44,7 @@ The `title`, `steps`, `expected` and `note` fields go straight into the develope
    - `expected`: the overall result that makes the case pass.
    If the case fails, the developer will use these steps to see the bug, so make them complete.
 4. Catalog: append new cases as bullets under its **To implement** section, in the file's existing format. If the catalog file does not exist, create it with the structure `catalog/README.md` describes and add its row to the README table.
-5. Specs: write new spec files in `specDir` for the `auto` cases that are not already covered by an existing spec. Use the existing fixtures. Put `test.use({ video: 'on' });` at the top of each new spec file so the report can play the steps back. At each step listed in the case's `steps`, attach a screenshot named after that step, as a file (a `body` attachment would be embedded as base64 in the results JSON):
+5. Specs: write new spec files in `specDir` for the `auto` cases that are not already covered by an existing spec. Use the existing fixtures. If `e2e.dir/fixtures/session.ts` exists, import `{ test, expect }` from it (relative path) instead of `@playwright/test`: it restores a sessionStorage login. Unless the config has `film.video: false`, put `test.use({ video: 'on' });` at the top of each new spec file so the report can play the steps back. At each step listed in the case's `steps`, attach a screenshot named after that step, as a file (a `body` attachment would be embedded as base64 in the results JSON):
    ```ts
    const shot = test.info().outputPath('<step-name>.png');
    await page.screenshot({ path: shot });

@@ -1,7 +1,8 @@
 // Step 0: is the app up, does e2e/.env.e2e exist, are the code graphs current? Writes preflight.json.
 // Usage: node preflight.mjs <runDir>   (always exits 0)
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { loadConfig, runCmd, readJson, writeJson, isMain, resolveBin } from '../lib/util.mjs';
 
 /**
@@ -59,6 +60,11 @@ export function checkVideoTools(opts = {}) {
   };
 }
 
+/** Did global-setup save a sessionStorage login (apps that keep their session there) next to the storage state? */
+const sessionSaved = (stateFile) => {
+  try { return Object.keys(JSON.parse(readFileSync(join(dirname(stateFile), 'sessionStorage.json'), 'utf8'))).length > 0; } catch { return false; }
+};
+
 /**
  * Is the saved e2e login usable? 'missing' (no file), 'empty' (no cookies and no localStorage), or 'ok'.
  * @param {string} e2eDir
@@ -71,9 +77,14 @@ export function authState(e2eDir, storageState) {
   try {
     const st = JSON.parse(readFileSync(file, 'utf8'));
     const has = (st.cookies?.length ?? 0) > 0 || (st.origins ?? []).some((o) => (o.localStorage?.length ?? 0) > 0);
-    return has ? 'ok' : 'empty';
+    return has || sessionSaved(file) ? 'ok' : 'empty';
   } catch { return 'empty'; }
 }
+
+/** Can the e2e folder load @playwright/test? Without it global-setup, specs and the film login all fail. */
+export const playwrightState = (e2eDir) => {
+  try { createRequire(join(e2eDir, 'x.js')).resolve('@playwright/test/package.json'); return 'ok'; } catch { return 'missing'; }
+};
 
 const state = (s) => (s ? (s.up ? 'up' : 'DOWN') : 'not configured');
 
@@ -103,8 +114,10 @@ export async function preflight(runDir) {
     backend,
     frontend,
     envE2e: ensureEnvE2e(cfg.e2e.dir, cfg.e2e.envFile, cfg.e2e.envExample),
+    playwright: playwrightState(cfg.e2e.dir),
     auth: authState(cfg.e2e.dir, cfg.e2e.storageState),
     graph,
+    video: cfg.film?.video !== false,
     tools: checkVideoTools(),
     startCommands: [backend, frontend].every((s) => !s || s.up) ? [] : cfg.app.startCommands,
   };
@@ -117,11 +130,13 @@ if (isMain(import.meta.url)) {
     const r = await preflight(process.argv[2]);
     const stale = Object.entries(r.graph).filter(([, g]) => g.stale).map(([n]) => n);
     const missingTools = [['agentBrowser', 'agent-browser'], ['ffmpeg', 'ffmpeg'], ['ffprobe', 'ffprobe']]
+      .filter(([k]) => r.video !== false || k === 'agentBrowser')
       .filter(([k]) => !r.tools?.[k])
       .map(([, label]) => label);
-    const authNote = r.auth === 'empty' ? ' · NOT SIGNED IN: .auth/storageState.json is empty, fix e2e/global-setup.ts (E2E_USER_EMAIL/E2E_USER_PASSWORD)' : '';
+    const authNote = r.auth === 'empty' ? ' · NOT SIGNED IN: .auth/ holds no login. Check E2E_USER_EMAIL/E2E_USER_PASSWORD, see e2e/.auth/login-failure.png, or set E2E_LOGIN_MANUAL=1 in .env.e2e (captcha/OTP/SSO). Old global-setup.ts? Run init-project.mjs --refresh-login' : '';
+    const pwNote = r.playwright === 'missing' ? ' · PLAYWRIGHT NOT INSTALLED: run in e2e/: npm i -D @playwright/test && npx playwright install chromium' : '';
     const toolsNote = missingTools.length ? ` · missing video tools: ${missingTools.join(',')}` : '';
-    console.log(`backend ${state(r.backend)} · frontend ${state(r.frontend)} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}${authNote}`);
+    console.log(`backend ${state(r.backend)} · frontend ${state(r.frontend)} · .env.e2e ${r.envE2e} · stale graphs: ${stale.join(',') || 'none'}${toolsNote}${pwNote}${authNote}`);
   } catch (e) {
     console.log(`preflight error: ${e.message}`);
   }

@@ -10,9 +10,23 @@ const VIDEO_CONFIG = '.qa-video.playwright.config.ts';
  * TypeScript for a Playwright config that extends the project's own and records every test.
  * @param {string} baseFile the project's config file name, next to the new one
  * @param {{width:number, height:number}} size video size
+ * @param {boolean} [videos] false = no video, a screenshot of every test instead (`film.video: false` in the config)
  * @returns {string}
  */
-export function videoConfig(baseFile, { width, height }) {
+export function videoConfig(baseFile, { width, height }, videos = true) {
+  if (!videos) {
+    return `// Written by /qa for one Playwright run and deleted after it.
+import base from ${JSON.stringify(`./${basename(baseFile).replace(/\.[cm]?[jt]s$/, '')}`)};
+const shots = { video: 'off', screenshot: 'on' };
+export default {
+  ...base,
+  use: { ...base.use, ...shots },
+  ...(Array.isArray(base.projects)
+    ? { projects: base.projects.map((p) => ({ ...p, use: { ...p.use, ...shots } })) }
+    : {}),
+};
+`;
+  }
   return `// Written by /qa for one Playwright run and deleted after it.
 import base from ${JSON.stringify(`./${basename(baseFile).replace(/\.[cm]?[jt]s$/, '')}`)};
 const video = { mode: 'on', size: { width: ${width}, height: ${height} } };
@@ -42,7 +56,7 @@ export async function runPlaywright(runDir, cfg, feature) {
   const out = join(resolve(runDir), 'pw');
   mkdirSync(out, { recursive: true });
   const configPath = join(cfg.e2e.dir, VIDEO_CONFIG);
-  writeFileSync(configPath, videoConfig(cfg.e2e.config ?? 'playwright.config.ts', { width, height }));
+  writeFileSync(configPath, videoConfig(cfg.e2e.config ?? 'playwright.config.ts', { width, height }, cfg.film?.video !== false));
   try {
     const r = await runCmd([...cfg.e2e.cli.split(' '), 'test', cfg.features[feature].specDir, '--config', configPath,
       '--reporter=json,list', `--output=${join(out, 'artifacts')}`],

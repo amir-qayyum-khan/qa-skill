@@ -24,7 +24,8 @@ Set up the required `e2e/` directories, `.env.e2e.example`, and `projects/<name>
    node <qaRoot>/scripts/init-project.mjs "$PWD"
    ```
    Add `--frontend-url <url>` / `--no-frontend` and `--backend-url <url>` / `--no-backend` from the answers above.
-   (Other optional flags: `--name <project-name>` and `--e2e <relative-e2e-dir>`.)
+   (Other optional flags: `--name <project-name>`, `--e2e <relative-e2e-dir>`, `--refresh-login`, `--no-install`.)
+   It also installs Playwright and Chromium into the e2e folder (its own `package.json`; the app's is not touched). That can take a few minutes. Pass `--no-install` to skip it.
 
 4. Show the user what was created (`+ created`) vs kept (`= kept`), and ask them to:
    - Copy `<e2eDir>/.env.e2e.example` to `<e2eDir>/.env.e2e` and fill in real test credentials / seeded IDs.

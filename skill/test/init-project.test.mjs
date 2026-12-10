@@ -136,3 +136,16 @@ test('starter global-setup really signs in, every run, and fails loudly without 
   assert.match(txt, /throw new Error/);
   assert.doesNotMatch(txt, /if \(!existsSync\('\.auth\/storageState\.json'\)\)/, 'must not skip login when a stale state file exists');
 });
+
+test('starter login handles username forms, captcha and sessionStorage, and --refresh-login replaces an old script', () => {
+  const { projectDir } = initIn({});
+  const e2e = join(projectDir, 'e2e');
+  const gs = readFileSync(join(e2e, 'global-setup.ts'), 'utf8');
+  for (const re of [/E2E_USERNAME/, /E2E_LOGIN_MANUAL/, /sessionStorage\.json/, /captcha/, /login-failure\.png/]) assert.match(gs, re);
+  assert.doesNotMatch(gs, /networkidle/);
+  assert.ok(existsSync(join(e2e, 'fixtures', 'session.ts')));
+  assert.match(readFileSync(join(e2e, '.env.e2e.example'), 'utf8'), /E2E_LOGIN_MANUAL/);
+  writeFileSync(join(e2e, 'global-setup.ts'), '// old');
+  initProject({ projectDir, projectsRoot: join(projectDir, '..', 'pr'), refreshLogin: true });
+  assert.match(readFileSync(join(e2e, 'global-setup.ts'), 'utf8'), /E2E_LOGIN_MANUAL/);
+});

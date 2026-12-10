@@ -101,3 +101,23 @@ test('authState tells missing, empty and signed-in storage states apart', () => 
   writeFileSync(join(dir, f), JSON.stringify({ cookies: [{ name: 's', value: '1' }], origins: [] }));
   assert.equal(authState(dir, f), 'ok');
 });
+
+test('authState counts a saved sessionStorage login as signed in', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-auth-ss-'));
+  mkdirSync(join(dir, '.auth'));
+  const f = '.auth/storageState.json';
+  writeFileSync(join(dir, f), JSON.stringify({ cookies: [], origins: [] }));
+  writeFileSync(join(dir, '.auth/sessionStorage.json'), '{}');
+  assert.equal(authState(dir, f), 'empty');
+  writeFileSync(join(dir, '.auth/sessionStorage.json'), JSON.stringify({ 'http://x': { samluser: '{"UserSessionKey":"k"}' } }));
+  assert.equal(authState(dir, f), 'ok');
+});
+
+test('playwrightState says missing when @playwright/test cannot be resolved from the e2e folder', async () => {
+  const { playwrightState } = await import('../bin/preflight.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'qa-pwstate-'));
+  assert.equal(playwrightState(dir), 'missing');
+  mkdirSync(join(dir, 'node_modules/@playwright/test'), { recursive: true });
+  writeFileSync(join(dir, 'node_modules/@playwright/test/package.json'), '{"name":"@playwright/test"}');
+  assert.equal(playwrightState(dir), 'ok');
+});

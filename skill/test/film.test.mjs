@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { captionJs, planFilm, freshState, collectFilm, markFilm } from '../bin/film.mjs';
+import { captionJs, planFilm, freshState, collectFilm, markFilm, sessionJs } from '../bin/film.mjs';
 import { readJson } from '../lib/util.mjs';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -114,4 +114,32 @@ test('collect attaches non-empty videos and records a warning when ffprobe/ffmpe
   assert.deepEqual(res.items[1].files, []);
   assert.match(res.warning ?? '', /ffprobe|ffmpeg/i);
   assert.equal(readJson(join(dir, 'videos', 'index.json')).warning, res.warning);
+});
+
+test('film.video:false plans images mode; collect gathers step screenshots in step order', () => {
+  assert.equal(planFilm([], {}).mode, 'video');
+  assert.equal(planFilm([], { film: { video: false } }).mode, 'images');
+  const dir = mkdtempSync(join(tmpdir(), 'qa-film-img-'));
+  mkdirSync(join(dir, 'videos'));
+  writeFileSync(join(dir, 'videos', 'plan.json'), JSON.stringify({ width: 1280, height: 720, mode: 'images', items: [
+    { id: 'A', session: 'film-A', video: 'videos/A.mp4' }, { id: 'B', session: 'film-B', video: 'videos/B.mp4' }] }));
+  for (const n of [10, 2, 0]) writeFileSync(join(dir, 'videos', `A-step-${n}.png`), 'x');
+  writeFileSync(join(dir, 'videos', 'A-step-x.png'), 'x');
+  markFilm(dir, 'A', 'partial', '2', 'stopped');
+  const r = collectFilm(dir);
+  assert.deepEqual(r.items[0].images.map((i) => i.step), [0, 2, 10]);
+  assert.equal(r.items[0].status, 'partial');
+  assert.equal(r.items[1].status, 'missing');
+  assert.equal(r.warning, undefined);
+});
+
+test('the session script restores only this origin, only missing keys, and is valid JavaScript', () => {
+  const js = sessionJs({ 'http://a.test': { samluser: '{"k":"v\'q"}' } });
+  const run = (origin, store) => new Function('location', 'sessionStorage', 'setTimeout', `return ${js}`)({ origin, reload() {} }, store, () => {});
+  const store = new Map();
+  const ss = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(run('http://b.test', ss), 'none');
+  assert.equal(run('http://a.test', ss), 'restored 1');
+  assert.equal(store.get('samluser'), '{"k":"v\'q"}');
+  assert.equal(run('http://a.test', ss), 'restored 0');
 });

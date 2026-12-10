@@ -1,12 +1,13 @@
 // Step 5b: film each manual case. qa-film drives agent-browser through the steps and records them.
 // Usage:
 //   node film.mjs <runDir> prepare           fresh login + videos/plan.json
+//   node film.mjs session <runDir> <session>   put the saved sessionStorage login into the open page (apps that keep their login there)
 //   node film.mjs <runDir> login             fresh login only (the token lasts 15 min; run before each case)
 //   node film.mjs caption <session> <text>   show a caption bar on the page being recorded
 //   node film.mjs <runDir> mark <stem> done|partial|failed [step] [note]   record how a case went
 //   node film.mjs <runDir> collect           check every video, scale to the plan's size, write videos/index.json
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, runCmd, readJson, writeJson, isMain, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
 
@@ -28,10 +29,20 @@ export function captionJs(text) {
 }
 
 /**
- * One video per manual case.
+ * JavaScript that copies saved sessionStorage entries for the page's origin into the page and reloads once.
+ * Playwright's storageState does not hold sessionStorage, so agent-browser's --state cannot restore it.
+ * @param {Record<string, Record<string,string>>} saved origin -> {key: value}, from .auth/sessionStorage.json
+ * @returns {string} script for `agent-browser eval`
+ */
+export function sessionJs(saved) {
+  return `(() => { const m = (${JSON.stringify(saved)})[location.origin]; if (!m) return 'none'; let n = 0; for (const [k, v] of Object.entries(m)) if (sessionStorage.getItem(k) === null) { sessionStorage.setItem(k, v); n++; } if (n) setTimeout(() => location.reload(), 0); return 'restored ' + n; })()`;
+}
+
+/**
+ * One video per manual case, or (`film.video: false`) one screenshot per step.
  * @param {object[]} cases cases.json
- * @param {object} cfg project config (optional `film: {width, height}`)
- * @returns {{width:number, height:number, items:{id,title,session,video}[]}}
+ * @param {object} cfg project config (optional `film: {width, height, video}`)
+ * @returns {{width:number, height:number, mode:'video'|'images', items:{id,title,session,video}[]}}
  */
 export function planFilm(cases, cfg) {
   const { width, height } = { ...DEFAULTS, ...cfg.film };
@@ -39,7 +50,7 @@ export function planFilm(cases, cfg) {
     const safe = String(c.id).replace(/[^\w.-]+/g, '-');
     return { id: c.id, title: c.title, session: `film-${safe}`, video: `videos/${safe}.mp4` };
   });
-  return { width, height, items };
+  return { width, height, mode: cfg.film?.video === false ? 'images' : 'video', items };
 }
 
 /**
@@ -90,8 +101,18 @@ export function markFilm(runDir, stem, status, stoppedAt, note) {
   writeJson(join(runDir, 'videos', `${stem}.json`), { status, ...(stoppedAt !== undefined && Number.isFinite(n) ? { stoppedAt: n } : {}), ...(note ? { note } : {}) });
 }
 
+/** videos/<stem>-step-N.png files in step order, as report entries. */
+function stepImages(runDir, stem) {
+  const n = (f) => Number(f.slice(`${stem}-step-`.length, -'.png'.length));
+  return readdirSync(join(runDir, 'videos'))
+    .filter((f) => f.startsWith(`${stem}-step-`) && /^\d+$/.test(String(n(f))) && f.endsWith('.png') && statSync(join(runDir, 'videos', f)).size > 0)
+    .sort((a, b) => n(a) - n(b)).map((f) => ({ href: `videos/${f}`, step: n(f) }));
+}
+
 /**
  * Check what qa-film recorded and write videos/index.json for the report. Deletes the saved login copy.
+ * In images mode (plan.mode) it gathers each case's step screenshots instead of videos.
+
  * Reads videos/<stem>.json from markFilm, and finds <stem>.mp4, or <stem>-a.mp4 and <stem>-b.mp4 for two browsers.
  * @param {string} runDir
  * @returns {{items:{id,status,stoppedAt?,note?,files:{href,width,height,duration}[]}[]}}
@@ -101,8 +122,15 @@ export function collectFilm(runDir, { env = process.env } = {}) {
   rmSync(join(runDir, 'videos', '.state.json'), { force: true });
   const hasFfprobe = Boolean(resolveBin('ffprobe', { env }));
   const hasFfmpeg = Boolean(resolveBin('ffmpeg', { env }));
+  const images = plan.mode === 'images';
   const items = plan.items.map((p) => {
     const stem = basename(p.video, '.mp4');
+    if (images) {
+      const meta = readJson(join(runDir, 'videos', `${stem}.json`), {});
+      const shots = stepImages(runDir, stem);
+      const status = !shots.length ? 'missing' : STATUSES.includes(meta.status) ? meta.status : 'done';
+      return { id: p.id, status, ...(meta.stoppedAt ? { stoppedAt: meta.stoppedAt } : {}), ...(meta.note ? { note: String(meta.note) } : {}), files: [], images: shots };
+    }
     const metaPath = join(runDir, 'videos', `${stem}.json`);
     // An unreadable status file must not pass as "done": the case may have stopped early.
     const meta = readJson(metaPath, null) ?? (existsSync(metaPath) ? { status: 'partial', note: 'The recorder\'s status file could not be read' } : {});
@@ -122,9 +150,9 @@ export function collectFilm(runDir, { env = process.env } = {}) {
     const status = !files.length ? 'missing' : STATUSES.includes(meta.status) ? meta.status : 'done';
     return { id: p.id, status, ...(meta.stoppedAt ? { stoppedAt: meta.stoppedAt } : {}), ...(meta.note ? { note: String(meta.note) } : {}), files };
   });
-  const missingTools = [!hasFfprobe && 'ffprobe', !hasFfmpeg && 'ffmpeg'].filter(Boolean);
+  const missingTools = images ? [] : [!hasFfprobe && 'ffprobe', !hasFfmpeg && 'ffmpeg'].filter(Boolean);
   const warning = missingTools.length ? `${missingTools.join('/')} not installed — videos attached without probing or scaling` : undefined;
-  const out = { width: plan.width, height: plan.height, items, ...(warning ? { warning } : {}) };
+  const out = { width: plan.width, height: plan.height, mode: plan.mode ?? 'video', items, ...(warning ? { warning } : {}) };
   writeJson(join(runDir, 'videos', 'index.json'), out);
   return out;
 }
@@ -167,9 +195,15 @@ if (isMain(import.meta.url)) {
       const r = runSyncCross(['agent-browser', '--session', b, 'eval', captionJs(rest.join(' '))], { encoding: 'utf8' });
       console.log(r.status === 0 ? 'caption ok' : `caption error: ${(r.stderr || r.stdout).trim()}`);
       process.exitCode = r.status === 0 ? 0 : 1;
+    } else if (a === 'session') {
+      const cfg = loadConfig(readJson(join(b, 'run.json')).project);
+      const saved = readJson(join(dirname(join(cfg.e2e.dir, cfg.e2e.storageState)), 'sessionStorage.json'), {});
+      const r = runSyncCross(['agent-browser', '--session', rest[0], 'eval', sessionJs(saved)], { encoding: 'utf8' });
+      console.log(r.status === 0 ? `session ${(r.stdout || '').trim()}` : `session error: ${(r.stderr || r.stdout).trim()}`);
+      process.exitCode = r.status === 0 ? 0 : 1;
     } else if (b === 'prepare') {
       const { plan, baseUrl } = await prepareFilm(a);
-      console.log(plan.items.length ? `film plan: ${plan.items.length} manual cases · ${plan.width}x${plan.height} · ${baseUrl} · login ready` : 'film plan: no manual cases');
+      console.log(plan.items.length ? `film plan: ${plan.items.length} manual cases · ${plan.mode === 'images' ? 'screenshots, no video' : `${plan.width}x${plan.height}`} · ${baseUrl} · login ready` : 'film plan: no manual cases');
     } else if (b === 'mark') {
       const [stem, status, stoppedAt, ...note] = rest;
       markFilm(a, stem, status, stoppedAt, note.join(' ') || undefined);
