@@ -24,7 +24,7 @@ Goal: make the e2e login and the videos work on any project, not only the first 
 
 ## Open items
 
-1. **Cancel booking XXXXXX** (a client contact, XXXXXX) on `shared-dev`. An earlier film run saved it. The shared-server guard now prevents a repeat.
+1. **Cancel a test booking** (a client contact, booking and client reference IDs) on `shared-dev`. An earlier film run saved it. The shared-server guard now prevents a repeat.
 2. **`openNewBooking` helper** in `SampleApp/e2e/specs/address/address.spec.ts` still clicks "Book menu" then "New Booking". The film agent saw that the Book menu opens the form directly, so the second click is probably wrong. Not edited.
 3. **Load test auth** reads `localStorage.token` only. Apps that keep the token in sessionStorage stop with "no auth token".
 4. **`obscura` MCP server** was added at user scope and fails to connect (`CONNECTION_CLOSED`). Remove with `claude mcp remove obscura --scope user` or debug `npx -y obscura-mcp`.
