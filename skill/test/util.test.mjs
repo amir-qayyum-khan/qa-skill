@@ -203,5 +203,5 @@ test('resolveBin prefers name.cmd over npm\'s extensionless shell shim on Window
 
 test('isLocalUrl is true only for this machine', () => {
   for (const u of ['http://127.0.0.1:8000/api', 'http://localhost:4200', 'http://[::1]:3000', 'http://app.localhost']) assert.equal(isLocalUrl(u), true, u);
-  for (const u of ['https://wecore-dev.we-support.se/api/', 'http://10.0.0.5', 'not a url', '']) assert.equal(isLocalUrl(u), false, u);
+  for (const u of ['https://shared-dev.example.com/api/', 'http://10.0.0.5', 'not a url', '']) assert.equal(isLocalUrl(u), false, u);
 });

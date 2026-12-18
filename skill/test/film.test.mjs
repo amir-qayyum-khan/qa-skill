@@ -150,7 +150,7 @@ test('mark done is refused when the video was never recorded, and planFilm flags
   markFilm(dir, 'A', 'partial', '2', 'ok');
   writeFileSync(join(dir, 'videos', 'A.mp4'), 'x');
   markFilm(dir, 'A', 'done');
-  assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'https://wecore-dev.we-support.se/api/' } }).shared, true);
+  assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'https://shared-dev.example.com/api/' } }).shared, true);
   assert.equal(planFilm([], { app: { frontendUrl: 'http://127.0.0.1:8080', backendUrl: 'http://localhost:8000/api/' } }).shared, false);
 });
 

@@ -219,7 +219,7 @@ test('local load is skipped with a clear reason when no backend is configured', 
 test('a "local" target that points at a dev host needs a yes and never gets write endpoints', async () => {
   const projects = setupSampleProject();
   const f = join(projects, 'sample', 'qa.config.json');
-  writeFileSync(f, readFileSync(f, 'utf8').replace('"baseUrl":"http://127.0.0.1:8000/api"', '"baseUrl":"https://wecore-dev.example.com/api"'));
+  writeFileSync(f, readFileSync(f, 'utf8').replace('"baseUrl":"http://127.0.0.1:8000/api"', '"baseUrl":"https://shared-dev.example.com/api"'));
   process.env.QA_PROJECTS_DIR = projects;
   try {
     const dir = stageRun(['--target', 'local']);
