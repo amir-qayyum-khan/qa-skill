@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { latestRunDir } from './files.mjs';
+import { playwrightCli } from './preflight.mjs';
 import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
 
 function runSyncCross(cmd, opts = {}) {
@@ -192,7 +193,7 @@ export function collectFilm(runDir, { env = process.env } = {}) {
  */
 export async function refreshLogin(runDir, cfg = loadConfig(readJson(join(runDir, 'run.json')).project)) {
   // A grep that matches nothing still runs globalSetup, which writes a new storageState.
-  const r = await runCmd([...cfg.e2e.cli.split(' '), 'test', '--grep', 'qa-film-refresh-login', '--pass-with-no-tests'], { cwd: cfg.e2e.dir, timeoutMs: 180000 });
+  const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test', '--grep', 'qa-film-refresh-login', '--pass-with-no-tests'], { cwd: cfg.e2e.dir, timeoutMs: 180000 });
   if (r.code !== 0) throw new Error(`login refresh failed: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
   const state = JSON.parse(readFileSync(join(cfg.e2e.dir, cfg.e2e.storageState), 'utf8'));
   mkdirSync(join(runDir, 'videos'), { recursive: true });

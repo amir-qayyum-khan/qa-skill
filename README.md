@@ -98,6 +98,8 @@ node scripts/init-project.mjs /path/to/your-app
 
 Then open `projects/<your-app>/qa.config.json` and fill in your real `app` URLs, `checks` and `features`.
 
+A feature can also carry a one-line `description` (helps matching) and `paths` (folders or files that are the feature).
+
 ### Step 4 — Create `e2e/.env.e2e` & start your app
 
 > **This is the one thing only you can do: give it real test credentials.** If the login fails, `/qa` warns `NOT SIGNED IN` and saves `e2e/.auth/login-failure.png` so you can see why.
@@ -264,6 +266,8 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 ## Flags & Examples
 
 ```text
+/qa "how invoices are paid"                     # A description: scans the project (graphify if present, else keyword grep), then you confirm the feature
+/qa src/billing                                 # A folder or file: the whole folder is the feature (saved to qa.config.json)
 /qa checkout                                    # Full run (map, checks, unit, E2E + videos, load, review, report)
 /qa checkout --only tests,manual                # Run only Playwright E2E + manual walkthrough videos
 /qa checkout --cases ./my-cases.csv             # Merge your own test cases (.md, .csv, .txt, .xlsx, Google Sheet, or paste)
