@@ -37,11 +37,15 @@ Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `qu
 1. **Start**: `node $Q/start.mjs "$PWD" <all /qa args>` (PowerShell: `node "$Q\start.mjs" "$PWD" ...`).
    It prints `runDir=`, `configPath=`, `knowledgePath=`, `feature=`, `mapFresh=`, `qaRoot=`.
    - On `No qa project for ...`, suggest running `/qa-init` (or `node <qaRoot>/scripts/init-project.mjs "$PWD"`).
-   - On `start error: Unknown feature …`, show the known features and ask which one — never skip `start.mjs` or improvise an untracked run folder.
+   - On `start error: Unknown feature …` (or an empty feature), the user gave a name or a description that is not an exact feature key or alias. Never guess and never skip `start.mjs`. Identify it:
+     0. A file or folder path as the feature (e.g. `/qa src/billing`) never reaches this error: `start.mjs` treats the whole folder as one feature, reusing the feature that lists it in `paths`, else saving a new one named after the folder. No questions needed; pass its `paths` to every step.
+     1. If `Closest:` lists features, ask the user which one it is (options: each closest feature with its `description`/aliases from the config, plus "A different or new feature").
+     2. If none fit, or the user says new: scan the project for their words before asking anything. Run `node $Q/find.mjs "$PWD" <their words>` (about 25 lines max). It uses `graphify query` when a repo has a graph, else a keyword `git grep` ranked by folder. Never read source files for this. Show the top candidate folders/files and ask the user to confirm or correct (question tool). Only if the scan finds nothing or they say no, ask follow-up questions, as many rounds as needed: what the user does in the UI and where it starts, which screens, endpoints or files it touches, and what is out of scope. Each new answer: rerun `find.mjs` with the new words.
+     3. Once confirmed, add the feature to `projects/<name>/qa.config.json` (`aliases`, one-line `description`, `catalog`, `specDir`, `docs`), then rerun `start.mjs` with the new key. Editing the QA config is allowed; app code is not.
 
 2. **Preflight**: `node $Q/preflight.mjs <runDir>` (one line). If it lists stale graphs, run `graphify <repo path> --update` for each (AST only, no LLM cost). If it reports `missing video tools: ...`, tell the user to run `node <qaRoot>/scripts/setup-prereqs.mjs --install` so walkthrough videos work. If backend or frontend is DOWN, tell the user the start commands (in `<runDir>/preflight.json`) once and carry on; e2e and load will be "Not run".
 
-3. **Map**: if `mapFresh=true`, skip. Otherwise dispatch **qa-scout** with: runDir, configPath, the feature key with its aliases and docs from the config, knowledgePath. Then `node $Q/map.mjs <runDir>`.
+3. **Map**: if `mapFresh=true`, skip. Otherwise dispatch **qa-scout** with: runDir, configPath, the feature key with its aliases, `paths` and docs from the config (when `paths` is set, the feature is exactly those folders/files), knowledgePath. Then `node $Q/map.mjs <runDir>`.
 
 4. **Checks + cases, in one message** (parallel):
    - Bash, `run_in_background: true`: `node $Q/checks.mjs <runDir>`

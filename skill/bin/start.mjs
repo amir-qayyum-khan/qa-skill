@@ -2,9 +2,9 @@
 // and reuse the cached feature map when no mapped file has changed.
 // Usage: node start.mjs <cwd> <feature words…> [--cases X] [--only a,b] [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]
 // Prints a few key=value lines for the skill to read.
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { QA_ROOT, loadConfig, resolveProject, runCmd, toPosix, writeJson, isMain } from '../lib/util.mjs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve, isAbsolute, relative, basename } from 'node:path';
+import { QA_ROOT, projectsDir, loadConfig, resolveProject, runCmd, toPosix, writeJson, isMain } from '../lib/util.mjs';
 import { headroomRemoved } from './cost.mjs';
 import { isMapFresh } from './map.mjs';
 
@@ -27,6 +27,58 @@ export function resolveFeature(name, features) {
     if (key.toLowerCase() === n || (f.aliases ?? []).some((a) => a.toLowerCase() === n)) return key;
   }
   return null;
+}
+
+/**
+ * Find features whose configured `paths` list this exact file or folder.
+ * @param {string} text what the user typed; only an existing path counts
+ * @param {string} cwd base for a relative path
+ * @param {Record<string,{paths?:string[]}>} features config.features
+ * @param {string} root project root from the config
+ * @returns {string[]} feature keys, empty when text is not an existing path
+ */
+export function featuresForPath(text, cwd, features, root) {
+  const t = text.trim();
+  const abs = resolve(cwd, t);
+  if (!t || !existsSync(abs)) return [];
+  return Object.entries(features).filter(([, f]) => (f.paths ?? []).some((d) => resolve(root, d) === abs)).map(([k]) => k);
+}
+
+/**
+ * Save a folder or file as its own feature in the raw qa.config.json (keeps `<root>` placeholders). The key is the last two path segments, with -2, -3… on a clash.
+ * @param {string} configPath projects/<name>/qa.config.json
+ * @param {string} abs absolute path of the folder or file
+ * @param {string} root project root from the config
+ * @returns {string} the new feature key
+ */
+export function addPathFeature(configPath, abs, root) {
+  const raw = JSON.parse(readFileSync(configPath, 'utf8'));
+  const rel = toPosix(relative(root, abs));
+  const inRoot = rel && !rel.startsWith('..') && !isAbsolute(rel);
+  const base = (inRoot ? rel.split('/').slice(-2).join('/') : basename(abs)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'folder';
+  let key = base;
+  for (let i = 2; raw.features[key]; i++) key = `${base}-${i}`;
+  const stored = inRoot ? `<root>/${rel}` : toPosix(abs);
+  raw.features[key] = { aliases: [], description: `Whole folder ${stored}`, paths: [stored], catalog: `catalog/${key}.md`, specDir: `specs/${key}`, docs: [] };
+  writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n');
+  return key;
+}
+
+/**
+ * Rank features by how many words of the user's text appear in the key, aliases or description.
+ * @param {string} text what the user typed (name or description)
+ * @param {Record<string,{aliases?:string[], description?:string}>} features config.features
+ * @returns {string[]} feature keys with at least one shared word, best first
+ */
+export function closestFeatures(text, features) {
+  const words = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const want = new Set(words(text));
+  return Object.entries(features)
+    .map(([key, f]) => {
+      const have = new Set(words([key, ...(f.aliases ?? []), f.description ?? ''].join(' ')));
+      return [key, [...want].filter((w) => have.has(w)).length];
+    })
+    .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 
 /**
@@ -62,9 +114,19 @@ export function parseArgs(argv) {
 export async function startRun(cwd, argv, { runsRoot = join(QA_ROOT, 'runs'), knowledgeDir } = {}) {
   const args = parseArgs(argv);
   const project = resolveProject(cwd);
-  const cfg = loadConfig(project);
-  const feature = resolveFeature(args.feature, cfg.features);
-  if (!feature) throw new Error(`Unknown feature "${args.feature}". Known: ${Object.keys(cfg.features).join(', ')}`);
+  let cfg = loadConfig(project);
+  const configPath = join(projectsDir(), project, 'qa.config.json');
+  let feature = resolveFeature(args.feature, cfg.features);
+  if (!feature && args.feature.trim() && existsSync(resolve(cwd, args.feature.trim()))) {
+    // A path is a whole-folder feature: reuse the one that lists it, else save a new one.
+    const abs = resolve(cwd, args.feature.trim());
+    feature = featuresForPath(args.feature, cwd, cfg.features, cfg.root)[0] ?? addPathFeature(configPath, abs, cfg.root);
+    cfg = loadConfig(project);
+  }
+  if (!feature) {
+    const close = closestFeatures(args.feature, cfg.features);
+    throw new Error(`Unknown feature "${args.feature}". Known: ${Object.keys(cfg.features).join(', ')}` + (close.length ? `. Closest: ${close.slice(0, 3).join(', ')}` : ''));
+  }
 
   const now = new Date();
   const stamp = now.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
@@ -86,7 +148,7 @@ export async function startRun(cwd, argv, { runsRoot = join(QA_ROOT, 'runs'), kn
   const cachedMap = join(knowledgeDir, `${feature}.map.json`);
   const mapFresh = !args.refreshMap && await isMapFresh(cachedMap, cfg);
   if (mapFresh) copyFileSync(cachedMap, join(runDir, 'map.json'));
-  return { project, feature, runDir, configPath: join(QA_ROOT, 'projects', project, 'qa.config.json'), knowledgePath: join(knowledgeDir, `${feature}.md`), mapFresh, qaRoot: QA_ROOT };
+  return { project, feature, runDir, configPath, knowledgePath: join(knowledgeDir, `${feature}.md`), mapFresh, qaRoot: QA_ROOT };
 }
 
 if (isMain(import.meta.url)) {

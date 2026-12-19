@@ -86,6 +86,25 @@ export const playwrightState = (e2eDir) => {
   try { createRequire(join(e2eDir, 'x.js')).resolve('@playwright/test/package.json'); return 'ok'; } catch { return 'missing'; }
 };
 
+/**
+ * Command words that run Playwright in the e2e folder. The default `npx playwright` needs node_modules/.bin,
+ * which npm cannot create on drives without symlinks (exFAT, NTFS mounts); then run the package's cli.js directly.
+ * @param {string} e2eDir e2e folder
+ * @param {string} cli configured command, e.g. "npx playwright"
+ * @returns {string[]} command words
+ */
+export function playwrightCli(e2eDir, cli) {
+  const words = cli.split(' ');
+  if (cli !== 'npx playwright') return words;
+  if (['playwright', 'playwright.cmd'].some((f) => existsSync(join(e2eDir, 'node_modules', '.bin', f)))) return words;
+  try {
+    const pkg = createRequire(join(e2eDir, 'x.js')).resolve('@playwright/test/package.json');
+    const cliJs = join(dirname(pkg), 'cli.js');
+    if (existsSync(cliJs)) return ['node', cliJs];
+  } catch { /* not installed: keep the default so the error says so */ }
+  return words;
+}
+
 const state = (s) => (s ? (s.up ? 'up' : 'DOWN') : 'not configured');
 
 /**

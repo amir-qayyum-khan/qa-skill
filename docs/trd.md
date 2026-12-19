@@ -18,6 +18,8 @@
 | Preflight checks | Checks app URLs, `e2e/.env.e2e`, and graph freshness; if the app is down, prints `startCommands` and runs only offline steps (static checks, unit tests, review). |
 | Bearer token from Playwright `storageState` | `load.mjs` reads `localStorage.token` from `e2e/.auth/storageState.json` and passes it to k6 via `QA_TOKEN` env var (never written to `script.js` on disk). |
 | Safe load defaults | k6 hits GET endpoints only unless `--load-writes` is passed (never allowed on `stage`). Stage runs require an explicit `--yes` after showing `--plan`. |
+| Feature lookup | `start.mjs` accepts a key, an alias, a folder/file path or a free-text description. A path becomes a whole-folder feature saved to `qa.config.json` (`paths`, key = last two path segments). An unknown description goes to `find.mjs`, which runs `graphify query` per repo when a graph exists, else a keyword `git grep` ranked by folder, prints ≤25 lines, and the orchestrator confirms the feature with the developer before saving it. |
+| Playwright command | Default `npx playwright`; if `node_modules/.bin` is missing (drives without symlinks) `playwrightCli()` runs `@playwright/test/cli.js` directly. |
 | Feature config mapping | `qa.config.json → features` maps names/aliases to catalog file, spec folder, and doc folder. |
 | Flexible `--cases` input | Accepts `.md`, `.csv`, `.txt`, `.xlsx` (via `xlsx2csv.py`), a Google Sheet link (Drive connector), or pasted text. |
 

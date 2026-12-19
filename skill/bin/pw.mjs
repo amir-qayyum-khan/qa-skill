@@ -2,6 +2,7 @@
 // Usage: node pw.mjs <runDir>
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { playwrightCli } from './preflight.mjs';
 import { loadConfig, runCmd, readJson, isMain } from '../lib/util.mjs';
 
 const VIDEO_CONFIG = '.qa-video.playwright.config.ts';
@@ -58,7 +59,7 @@ export async function runPlaywright(runDir, cfg, feature) {
   const configPath = join(cfg.e2e.dir, VIDEO_CONFIG);
   writeFileSync(configPath, videoConfig(cfg.e2e.config ?? 'playwright.config.ts', { width, height }, cfg.film?.video !== false));
   try {
-    const r = await runCmd([...cfg.e2e.cli.split(' '), 'test', cfg.features[feature].specDir, '--config', configPath,
+    const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test', cfg.features[feature].specDir, '--config', configPath,
       '--reporter=json,list', `--output=${join(out, 'artifacts')}`],
     { cwd: cfg.e2e.dir, env: { PLAYWRIGHT_JSON_OUTPUT_FILE: join(out, 'results.json') }, timeoutMs: 3 * 3600000 });
     const log = r.stdout + r.stderr;
