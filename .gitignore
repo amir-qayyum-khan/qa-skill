@@ -10,3 +10,4 @@ node_modules/
 projects/*/
 !projects/example/
 dist/
+graphify-out/
