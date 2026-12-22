@@ -1,9 +1,9 @@
 // Step 5: run the feature's Playwright specs with a video of every test (the project config keeps video only on failure).
-// Usage: node pw.mjs <runDir>
+// Usage: node pw.mjs <runDir> [--yes]   (--yes = the user approved running the specs against a shared server)
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { playwrightCli } from './preflight.mjs';
-import { loadConfig, runCmd, readJson, isMain } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, isMain, sharedServer } from '../lib/util.mjs';
 
 const VIDEO_CONFIG = '.qa-video.playwright.config.ts';
 
@@ -49,17 +49,23 @@ export default {
  * @param {string} runDir
  * @param {object} cfg project config
  * @param {string} feature feature key
+ * @param {{yes?:boolean}} [opts] yes = the user's explicit yes to run specs against a shared server
  * @returns {Promise<{code:number|null, tail:string}>} exit code and the log's last 3 lines
  */
-export async function runPlaywright(runDir, cfg, feature) {
+export async function runPlaywright(runDir, cfg, feature, { yes = false } = {}) {
+  if (!yes && sharedServer(cfg)) throw new Error('the app is on a shared server and the specs may save or delete data: needs an explicit yes (--yes)');
   const { width, height } = { width: 1280, height: 720, ...cfg.film };
   // Absolute, because Playwright runs from the e2e folder.
   const out = join(resolve(runDir), 'pw');
   mkdirSync(out, { recursive: true });
+  // Results left by an earlier run must never be read as this run's.
+  rmSync(join(out, 'results.json'), { force: true });
   const configPath = join(cfg.e2e.dir, VIDEO_CONFIG);
   writeFileSync(configPath, videoConfig(cfg.e2e.config ?? 'playwright.config.ts', { width, height }, cfg.film?.video !== false));
   try {
-    const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test', cfg.features[feature].specDir, '--config', configPath,
+    const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test',
+      // Playwright reads this as a pattern: without the slash "specs/cart" also runs "specs/cart-rules".
+      `${cfg.features[feature].specDir.replace(/\/+$/, '')}/`, '--config', configPath,
       '--reporter=json,list', `--output=${join(out, 'artifacts')}`],
     { cwd: cfg.e2e.dir, env: { PLAYWRIGHT_JSON_OUTPUT_FILE: join(out, 'results.json') }, timeoutMs: 3 * 3600000 });
     const log = r.stdout + r.stderr;
@@ -74,7 +80,7 @@ if (isMain(import.meta.url)) {
   const runDir = process.argv[2];
   try {
     const run = readJson(join(runDir, 'run.json'));
-    const { tail } = await runPlaywright(runDir, loadConfig(run.project), run.feature);
+    const { tail } = await runPlaywright(runDir, loadConfig(run.project), run.feature, { yes: process.argv.includes('--yes') });
     console.log(tail);
   } catch (e) {
     console.log(`pw error: ${e.message}`);

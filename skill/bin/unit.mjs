@@ -6,7 +6,7 @@
 // The script, not the agent, runs the tests and decides each result.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import { loadConfig, runCmd, readJson, writeJson, isMain, toPosix } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, toPosix, TEST_FILE } from '../lib/util.mjs';
 import { countTests } from './checks.mjs';
 import { loadRun } from './report.mjs';
 
@@ -18,7 +18,6 @@ const RESULTS = {
   fill: { pass: 'added', fail: 'fails', error: 'broken' },
 };
 const FILL_BELOW_PCT = 50;
-const TEST_FILE = /\.spec\.ts$|(^|\/)tests?\/|(^|\/)test_[^/]*\.py$/;
 
 /**
  * Pick the findings worth proving: high, then medium, in repos that have a unit runner.
@@ -57,7 +56,7 @@ export function planFill(coverage, cfg) {
  * Did the test run pass, fail on an assertion, or not run at all?
  * @param {string} text stdout + stderr
  * @param {"karma"|"django"} kind
- * @returns {"pass"|"fail"|"error"} error for compile/import errors and Django "errors=" (not an assertion)
+ * @returns {"pass"|"fail"|"error"} error for compile, import and test setup errors (not an assertion)
  */
 export function classifyRun(text, kind) {
   const n = countTests(text);
@@ -67,7 +66,10 @@ export function classifyRun(text, kind) {
     if (!failed) return 'pass';
     return /failures=/.test(failed) ? 'fail' : 'error';
   }
-  return n.failed ? 'fail' : 'pass';
+  if (!n.failed) return 'pass';
+  // Karma counts a broken TestBed as a failed test. Only a real assertion says anything about the bug.
+  const setup = /NullInjectorError|No provider for|Component .* is not resolved/;
+  return /\bExpected\b/.test(text) && !setup.test(text) ? 'fail' : 'error';
 }
 
 /**

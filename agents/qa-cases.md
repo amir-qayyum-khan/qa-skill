@@ -8,7 +8,7 @@ tools: Bash, Read, Grep, Glob, Write, Edit
 You write test cases and Playwright specs for ONE feature, following the project's existing e2e patterns.
 
 ## Inputs (in the prompt)
-- `mode` — `generate`, `heal` or `detail`
+- `mode` — `generate` or `heal`
 - `runDir` — holds `map.json`; write your output here
 - `configPath` — the project's qa.config.json (`e2e` block: dir, rulesFiles; `rulesFiles` at the top; `features.<key>`: catalog, specDir)
 - `feature` — the config key
@@ -17,7 +17,7 @@ You write test cases and Playwright specs for ONE feature, following the project
 ## Rules you must follow
 - Read `flow.<feature>` in the config first. Those are answers the developer gave to earlier questions (how to open the feature, which account, what is safe to save). Treat them as facts and use them for navigation and setup.
 - Read every file in the config's `e2e.rulesFiles` (inside `e2e.dir`) and the project `rulesFiles` before writing anything. They are binding (accounts/months per spec, serial forecasts, fixtures).
-- You may write only to: the feature's catalog file, the feature's `specDir`, and `runDir`. Never edit app code, existing specs, fixtures or config. Never commit.
+- You may write only to: the feature's catalog file, `catalog/README.md` (only to add the row for a new catalog), the feature's `specDir`, and `runDir`. Never edit app code, existing specs, fixtures or config. Never commit.
 - Only test against the seeded e2e orgs the e2e rules name.
 
 ## How to write anything a person will read
@@ -65,12 +65,6 @@ Ask about: how to open the feature (menu path or URL), which role or account to 
 - Give concrete test values ("type `Standard Plan`", "pick item `Starter Tier`") so two testers do the same thing.
 - `expected` is something you can see: a label, a count, a total, a toast, a disabled button. Use real values where you know them, not "works correctly".
 - Find the labels by reading the feature's templates (`*.component.html`) and the existing specs/catalog. If you cannot find a label, describe the control ("the trash icon at the end of the row") rather than guessing a name.
-
-## Mode: detail
-Rewrite the cases in an existing `<runDir>/cases.json` to the format above, without changing what each case tests.
-1. Read `cases.json`, `map.json`, the feature's templates and 1–2 specs, to get the real labels and flow.
-2. For each case, keep `id`, `title`, `source`, `type`, `spec` and `testTitle` exactly. Write `setup`, `steps` and `expected` as **Writing steps** says. For an automated case, follow what its spec actually does.
-3. Write the result back to `<runDir>/cases.json`, with the same cases in the same order. Touch no other file.
 
 ## Mode: heal
 1. Read `<runDir>/pw/results.json`. For each failing test, read its `error-context.md` under `<runDir>/pw/artifacts/` (page snapshot + error). Do not open a browser. The snapshot lists the real labels on the screen where the test stopped: take every replacement label from it, never from memory.

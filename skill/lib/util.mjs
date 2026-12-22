@@ -95,22 +95,55 @@ export function stripRepoPrefix(filePath, repoPath, platform = process.platform)
   return stripped.replace(/^\.\//, '');
 }
 
+/** Test and spec files: never measured, mutated, proved or reviewed as source. */
+export const TEST_FILE = /\.spec\.ts$|(^|\/)tests?\/|(^|\/)test_[^/]*\.py$/;
+
+/**
+ * The URL the e2e login and specs open: E2E_BASE_URL (environment, then the e2e env file), else app.frontendUrl.
+ * @param {object} cfg project config
+ * @returns {string} "" when none is set
+ */
+export function e2eBaseUrl(cfg) {
+  const file = cfg.e2e?.dir && cfg.e2e.envFile ? readEnvFile(join(cfg.e2e.dir, cfg.e2e.envFile)) : {};
+  return process.env.E2E_BASE_URL || file.E2E_BASE_URL || cfg.app?.frontendUrl || '';
+}
+
+/**
+ * Could a run change data that other people see? True when any app, API or opened URL is not on this machine,
+ * unless the developer marked it a test environment (`app.testEnv: true`).
+ * @param {object} cfg project config
+ * @param {...string} opened other URLs about to be opened
+ * @returns {boolean}
+ */
+export function sharedServer(cfg, ...opened) {
+  return cfg.app?.testEnv !== true && [cfg.app?.frontendUrl, cfg.app?.backendUrl, e2eBaseUrl(cfg), ...opened].some((u) => u && !isLocalUrl(u));
+}
+
 /**
  * Find the project whose root or any repo path contains cwd.
  * @param {string} cwd directory the user ran /qa from
- * @returns {string} project name
- * @throws {Error} "No qa project for <cwd>"
+ * @returns {string} project name; the deepest matching path wins, so a nested project beats its parent
+ * @throws {Error} "No qa project for <cwd>", or "Broken qa.config.json" when nothing matched and one cannot be read
  */
 export function resolveProject(cwd) {
   const win = process.platform === 'win32';
   const norm = (p) => { const r = resolve(p); return win ? r.toLowerCase() : r; };
   const dir = norm(cwd);
   const inside = (base) => { const b = norm(base); return dir === b || dir.startsWith(b + sep); };
-  for (const name of readdirSync(projectsDir())) {
+  let names = [];
+  try { names = readdirSync(projectsDir()); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  let best = null, bestLength = -1;
+  const broken = [];
+  for (const name of names) {
+    if (!existsSync(join(projectsDir(), name, 'qa.config.json'))) continue;
     let cfg;
-    try { cfg = loadConfig(name); } catch { continue; }
-    if (inside(cfg.root) || Object.values(cfg.repos).some((r) => inside(r.path))) return name;
+    try { cfg = loadConfig(name); } catch (e) { broken.push(`${name}: ${e.message}`); continue; }
+    for (const base of [cfg.root, ...Object.values(cfg.repos).map((r) => r.path)]) {
+      if (inside(base) && norm(base).length > bestLength) { best = name; bestLength = norm(base).length; }
+    }
   }
+  if (best) return best;
+  if (broken.length) throw new Error(`Broken qa.config.json and no other project matches ${cwd} — ${broken.join('; ')}`);
   throw new Error(`No qa project for ${cwd}`);
 }
 

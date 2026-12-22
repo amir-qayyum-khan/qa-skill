@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { validateMap, isMapFresh } from '../bin/map.mjs';
+import { validateMap, isMapFresh, filesUnder } from '../bin/map.mjs';
 
 function tempRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'qa-map-'));
@@ -50,6 +50,24 @@ test('isMapFresh is true until a commit touches a mapped file', async () => {
   writeFileSync(join(dir, 'a.ts'), 'export const a = 2;\n');
   git('commit', '-qam', 'touch mapped');
   assert.equal(await isMapFresh(cache, cfg), false);
+});
+
+test('a folder feature lists every source file and goes stale when one is added', async () => {
+  const { dir, git } = tempRepo();
+  mkdirSync(join(dir, 'src', 'tests'), { recursive: true });
+  for (const n of ['a.ts', 'a.spec.ts', 'v.vue', 's.scss', 'test-qa-a.ts', 'tests/t.py']) writeFileSync(join(dir, 'src', n), 'x\n');
+  git('add', '.');
+  git('commit', '-qm', 'src');
+  const cfg = { root: dir, repos: { app: { path: dir } }, features: { f: { paths: [join(dir, 'src')] } } };
+  const listed = await filesUnder(cfg.features.f.paths, cfg);
+  assert.deepEqual(listed.map((f) => f.path).sort(), ['src/a.ts', 'src/v.vue']);
+  assert.equal(validateMap({ files: listed }, cfg).files.find((f) => f.path.endsWith('.vue')).lang, 'unsupported');
+
+  const cache = join(dir, 'cached.map.json');
+  writeFileSync(cache, JSON.stringify({ files: listed, heads: { app: git('log', '-1', '--format=%H', '--', 'src/a.ts', 'src/v.vue') } }));
+  assert.equal(await isMapFresh(cache, cfg, 'f'), true);
+  writeFileSync(join(dir, 'src', 'new.ts'), 'x\n');
+  assert.equal(await isMapFresh(cache, cfg, 'f'), false);
 });
 
 test('isMapFresh is false when there is no cached map', async () => {

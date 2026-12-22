@@ -1,6 +1,5 @@
 // Step 7a: tokens per model for this run, read from Claude Code's own transcripts, plus headroom's saving.
-// Usage: node cost.mjs <runDir> --start   records headroom's counter in run.json (run at step 1)
-//        node cost.mjs <runDir>           writes cost.json
+// Usage: node cost.mjs <runDir>   writes cost.json
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -103,14 +102,8 @@ export async function buildCost(runDir) {
 if (isMain(import.meta.url)) {
   const runDir = process.argv[2];
   try {
-    if (process.argv.includes('--start')) {
-      const run = readJson(join(runDir, 'run.json'));
-      writeJson(join(runDir, 'run.json'), { ...run, headroomStart: await headroomRemoved(), sessionId: run.sessionId ?? process.env.CLAUDE_CODE_SESSION_ID ?? null });
-      console.log('cost: start recorded');
-    } else {
-      const c = await buildCost(runDir);
-      console.log(`cost: ${c.totalTokens} tokens · ${Object.entries(c.byModel).map(([m, t]) => `${m} ${t.input + t.cacheWrite + t.cacheRead + t.output}`).join(' · ')}`);
-    }
+    const c = await buildCost(runDir);
+    console.log(`cost: ${c.totalTokens} tokens · ${Object.entries(c.byModel).map(([m, t]) => `${m} ${t.input + t.cacheWrite + t.cacheRead + t.output}`).join(' · ')}`);
   } catch (e) {
     console.log(`cost error: ${e.message}`);
     process.exitCode = 1;

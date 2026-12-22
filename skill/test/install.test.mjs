@@ -84,6 +84,17 @@ test('installQa installs into Claude, Cursor, and Antigravity by default', () =>
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa-files')), join(repo, 'skills', 'qa-files'));
 });
 
+test('installQa refuses to delete a real skill folder and changes nothing', () => {
+  const repo = makeFixtureRepo();
+  const home = mkdtempSync(join(tmpdir(), 'qa-inst-own-'));
+  const own = join(home, '.cursor', 'skills', 'qa');
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, 'SKILL.md'), 'mine');
+  assert.throws(() => installQa({ repoRoot: repo, homeDir: home, platform: 'linux' }), /not links/);
+  assert.equal(readFileSync(join(own, 'SKILL.md'), 'utf8'), 'mine');
+  assert.equal(existsSync(join(home, '.claude')), false);
+});
+
 test('installQa supports selecting specific clients and rejects unknown ones', () => {
   const repo = makeFixtureRepo();
   const home = mkdtempSync(join(tmpdir(), 'qa-inst-sel-'));

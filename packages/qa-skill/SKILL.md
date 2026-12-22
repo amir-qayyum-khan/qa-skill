@@ -26,7 +26,7 @@ This folder holds the whole suite: the `/qa` skill, its helper scripts and its s
 2. Run `node scripts/setup-prereqs.mjs` to see which video tools are missing. Add `--install` to install them.
 3. Reload your agent so the new commands show up.
 
-Needs Node.js 18 or newer and Git. Playwright is installed into your project's `e2e/` folder by `/qa-init`. `agent-browser`, `ffmpeg` and `ffprobe` are only needed for walkthrough videos; set `"film": { "video": false }` in the project config to use screenshots instead.
+Needs Node.js 24 or newer and Git. Playwright is installed into your project's `e2e/` folder by `/qa-init`. `agent-browser`, `ffmpeg` and `ffprobe` are only needed for walkthrough videos; set `"film": { "video": false }` in the project config to use screenshots instead.
 
 ## Use
 

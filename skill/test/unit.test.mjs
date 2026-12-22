@@ -23,7 +23,12 @@ test('planProve takes high before medium, skips low, unknown repos and duplicate
 
 test('classifyRun tells a failing test from one that never ran', () => {
   assert.equal(classifyRun('TOTAL: 3 SUCCESS', 'karma'), 'pass');
-  assert.equal(classifyRun('TOTAL: 1 FAILED, 2 SUCCESS', 'karma'), 'fail');
+  assert.equal(classifyRun('Expected 1 to equal 2.\nTOTAL: 1 FAILED, 2 SUCCESS', 'karma'), 'fail');
+  // Angular only logs unknown elements, so that noise does not cancel a real assertion failure.
+  assert.equal(classifyRun("NG0304: 'app-x' is not a known element\nExpected 1 to equal 2.\nTOTAL: 1 FAILED, 0 SUCCESS", 'karma'), 'fail');
+  // A broken TestBed is not proof of a bug, even when an assertion fails after it.
+  assert.equal(classifyRun('NullInjectorError: No provider for HttpClient!\nExpected undefined to be truthy.\nTOTAL: 1 FAILED, 0 SUCCESS', 'karma'), 'error');
+  assert.equal(classifyRun("TypeError: Cannot read properties of undefined\nTOTAL: 1 FAILED, 0 SUCCESS", 'karma'), 'error');
   assert.equal(classifyRun('Error: src/a.qa.spec.ts:4:1 - error TS2304: Cannot find name', 'karma'), 'error');
   assert.equal(classifyRun('TOTAL: 0 SUCCESS', 'karma'), 'error');
   assert.equal(classifyRun('Ran 2 tests in 0.1s\n\nOK', 'django'), 'pass');
@@ -73,7 +78,7 @@ test('runUnit turns test outcomes into prove results and keeps unwritten items',
   ];
   const { runDir, repo, c } = fakeRun('prove', rows, plan);
   mkdirSync(join(repo, 'src'));
-  writeFileSync(join(repo, 'src', 'p1.qa.spec.ts'), 'TOTAL: 1 FAILED, 0 SUCCESS');
+  writeFileSync(join(repo, 'src', 'p1.qa.spec.ts'), 'Expected 1 to equal 2. TOTAL: 1 FAILED, 0 SUCCESS');
   writeFileSync(join(repo, 'src', 'p2.qa.spec.ts'), 'TOTAL: 1 SUCCESS');
   writeFileSync(join(repo, 'src', 'p3.qa.spec.ts'), 'error TS2304');
   const r = await runUnit(runDir, 'prove', c);
@@ -87,7 +92,7 @@ test('runUnit in fill mode reports added, fails and broken', async () => {
   const { runDir, repo, c } = fakeRun('fill', rows, plan);
   mkdirSync(join(repo, 'src'));
   writeFileSync(join(repo, 'src', 'F1.qa.spec.ts'), 'TOTAL: 4 SUCCESS');
-  writeFileSync(join(repo, 'src', 'F2.qa.spec.ts'), 'TOTAL: 1 FAILED, 3 SUCCESS');
+  writeFileSync(join(repo, 'src', 'F2.qa.spec.ts'), 'Expected 1 to equal 2. TOTAL: 1 FAILED, 3 SUCCESS');
   writeFileSync(join(repo, 'src', 'F3.qa.spec.ts'), 'boom');
   const r = await runUnit(runDir, 'fill', c);
   assert.deepEqual(r.items.map((i) => [i.id, i.result, i.ran?.total ?? null]), [['F1', 'added', 4], ['F2', 'fails', 4], ['F3', 'broken', null]]);

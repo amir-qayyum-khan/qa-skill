@@ -146,8 +146,12 @@ export async function runChecks(checks, map, { runDir, repos }) {
     if (!check.perTest) return { name: check.name, ...(await runOne(check, expand(check.cmd, ctx), ctx, check.name)) };
 
     // perTest: one run per mapped test; the worst status wins and findings are pooled.
-    const runs = await Promise.all(tests.map((t, i) => runOne(check, expand(check.cmd, { ...ctx, test: t }), { ...ctx, test: t }, `${check.name}-${i + 1}`)
-      .then((r) => ({ ...r, top: r.top.map((x) => ({ ...x, rule: x.rule === 'exit' ? t : x.rule })) }))));
+    // One after another: each Karma run is its own build and browser.
+    const runs = [];
+    for (const [i, t] of tests.entries()) {
+      const r = await runOne(check, expand(check.cmd, { ...ctx, test: t }), { ...ctx, test: t }, `${check.name}-${i + 1}`);
+      runs.push({ ...r, top: r.top.map((x) => ({ ...x, rule: x.rule === 'exit' ? t : x.rule })) });
+    }
     const worst = ['error', 'fail', 'pass'].find((s) => runs.some((r) => r.status === s));
     const merged = summarise(runs.flatMap((r) => r.top));
     for (const k of Object.keys(merged.counts)) merged.counts[k] = runs.reduce((n, r) => n + r.counts[k], 0);

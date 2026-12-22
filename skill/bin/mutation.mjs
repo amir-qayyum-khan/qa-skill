@@ -4,11 +4,10 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { loadConfig, runCmd, readJson, writeJson, isMain } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, TEST_FILE } from '../lib/util.mjs';
 import { countTests } from './checks.mjs';
 import { readLcov, fileHits } from './coverage.mjs';
 
-const TEST_FILE = /\.spec\.ts$|(^|\/)tests?\/|(^|\/)test_[^/]*\.py$/;
 // [pattern, replacement, label, languages]. Spaces around operators keep generics and arrows (Map<a, b>, =>) out.
 const OPS = [
   [/ === /, ' !== ', '=== → !==', 'ts'], [/ !== /, ' === ', '!== → ===', 'ts'],

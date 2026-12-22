@@ -36,6 +36,8 @@ You map ONE feature of a project so later steps can test and review it. You do l
 }
 ```
    - `repo` is a key from the config `repos`. `path` is relative to that repo.
+   - The `unitTests` keys are also repo names from the config `repos` ("frontend" and "backend" above are examples; a single-repo project may use "app").
+   - When the feature has `paths`, the script lists its files itself. You may leave `files` empty; still report endpoints and unit tests for those paths.
    - Include the feature's own source files only (components, templates, services, utils, views, managers, serializers, models). Not specs, not node_modules, not migrations.
    - **Files over 2,000 lines that are shared with other features** (e.g. a huge page component): add `"symbols": ["methodName", ...]` listing only the methods/classes that belong to this feature, using the names the graph shows (`.submitOrder()` or `submitOrder` both work). Only those methods get reviewed; without `symbols` the whole file is reviewed. Find them with `graphify query` and `grep -n` for the feature's words.
    - Endpoint `path` is relative to the API base (no host, no `/api` prefix). Write the organisation id as `{org}`; other ids as `{name}`.

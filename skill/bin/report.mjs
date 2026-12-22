@@ -10,6 +10,8 @@ const PAGES = [
   ['performance', 'Performance'], ['issues', 'Issues'], ['council', 'Council review'], ['manual', 'Manually tested'],
 ];
 const SEV_RANK = { high: 0, medium: 1, low: 2 };
+// Agents write severities, so "High" or "critical" must not slip past the verdict: unknown words count as high.
+const severity = (s) => { const v = String(s ?? '').toLowerCase(); return v in SEV_RANK ? v : ['info', 'nit'].includes(v) ? 'low' : 'high'; };
 // Simple pass/fail lines for the load table; the config has no per-endpoint targets yet.
 const P95_LIMIT_MS = 1000;
 const ERR_LIMIT = 0.01;
@@ -42,14 +44,16 @@ export function loadRun(runDir) {
   // Agents write these files, so anything that is not the expected shape is dropped instead of crashing the report.
   const objs = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
   const findingFiles = existsSync(findingsDir) ? readdirSync(findingsDir).filter((f) => f.endsWith('.json')) : [];
-  const findings = findingFiles.flatMap((f) => objs(readJson(join(findingsDir, f), [])));
+  // A file that does not parse to a list was not reviewed, not "reviewed with no findings".
+  const lists = findingFiles.map((f) => readJson(join(findingsDir, f), null)).filter(Array.isArray);
+  const findings = lists.flatMap(objs).map((f) => ({ ...f, severity: severity(f.severity) }));
   const prove = r('unit/prove.json');
   // Tag each finding with its unit-test proof; file + line + title identify a finding.
   const proofs = new Map(objs(prove?.items).map((p) => [`${p.file}:${p.line}:${p.title}`, p]));
   for (const f of findings) f.proof = proofs.get(`${f.file}:${f.line}:${f.title}`);
   return {
     runDir, run: r('run.json', {}), preflight: r('preflight.json'), map: r('map.json', {}), checks: r('checks.json'),
-    cases: objs(r('cases.json', [])), pw: r('pw/results.json'), heal: objs(r('heal.json', [])), load: r('load.json'), findingsFiles: findingFiles.length,
+    cases: objs(r('cases.json', [])), pw: r('pw/results.json'), heal: objs(r('heal.json', [])), load: r('load.json'), findingsFiles: lists.length,
     chunks: r('chunks/index.json'), findings, cost: r('cost.json'), coverage: r('coverage.json'), prove, fill: r('unit/fill.json'), mutation: r('mutation.json'), trend: r('trend.json'),
     council: r('council.json'),
     filmMeta: r('videos/index.json'),
@@ -110,19 +114,45 @@ function selected(d, area) {
   return !flags.includes('--only') || (flags[flags.indexOf('--only') + 1] ?? '').split(',').includes(area);
 }
 
+/** Mapped source files the review cannot read (see LANGS in map.mjs). */
+const unreviewed = (d) => (d.map?.files ?? []).filter((f) => f.lang === 'unsupported');
+
+/**
+ * Why this run cannot be called a pass even when nothing failed: a step that never ran must not read as a pass.
+ * @param {object} d data from loadRun
+ * @returns {string[]} plain reasons, [] when everything selected really ran
+ */
+export function gaps(d) {
+  const out = [];
+  const steps = stepsOf(d);
+  if (!d.pw) out.push('end-to-end tests did not run');
+  else {
+    if (d.pw.errors?.length) out.push(`Playwright reported an error: ${String(d.pw.errors[0]?.message ?? '').replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0]}`);
+    if (!pwTests(d.pw).some((t) => t.status !== 'skipped')) out.push('no end-to-end test ran');
+  }
+  if (steps.some((s) => s.status === 'error')) out.push('a check tool failed to run');
+  if (selected(d, 'quality') && !d.checks) out.push('checks did not run');
+  else if (selected(d, 'quality') && !steps.length) out.push('no checks are configured (add them to "checks" in qa.config.json)');
+  if (selected(d, 'review')) {
+    const chunks = d.chunks?.chunks;
+    if (!Array.isArray(chunks)) out.push('the code review did not run');
+    else if (!chunks.length) out.push('there was no source code to review');
+    else if ((d.findingsFiles ?? 0) < chunks.length) out.push('some parts of the code were not reviewed');
+    if (unreviewed(d).length) out.push(`${unreviewed(d).length} source file(s) are in a language the review does not support`);
+  }
+  return out;
+}
+
 /**
  * Overall result.
  * @param {object} d data from loadRun
- * @returns {"pass"|"fail"|"incomplete"} fail beats incomplete. Incomplete when e2e did not run, a tool errored,
- *   or a selected step (checks, review) left no result: a step that never ran must not read as a pass.
+ * @returns {"pass"|"fail"|"incomplete"} fail beats incomplete; incomplete when gaps() finds anything
  */
 export function verdict(d) {
-  const steps = stepsOf(d);
-  const failed = pwTests(d.pw).some((t) => t.status === 'fail') || steps.some((s) => s.status === 'fail') || d.findings.some((f) => f.severity === 'high');
+  const failed = pwTests(d.pw).some((t) => t.status === 'fail') || stepsOf(d).some((s) => s.status === 'fail')
+    || d.findings.some((f) => f.severity === 'high') || [].concat(d.council?.findings ?? []).some((f) => /^p[01]$/i.test(f?.severity));
   if (failed) return 'fail';
-  const reviewMissing = selected(d, 'review') && (!Array.isArray(d.chunks?.chunks) || (d.findingsFiles ?? 0) < d.chunks.chunks.length);
-  if (!d.pw || steps.some((s) => s.status === 'error') || (selected(d, 'quality') && !d.checks) || reviewMissing) return 'incomplete';
-  return 'pass';
+  return gaps(d).length ? 'incomplete' : 'pass';
 }
 
 /** All issues, ranked: review findings plus tool errors. */
@@ -299,14 +329,14 @@ const setupHtml = (c) => {
  * the screenshots and video its Playwright test recorded. Failing cases open by themselves.
  * @returns {string} HTML
  */
-function caseCards(cases, byTitle, heal, caseStatus, film = new Map()) {
+function caseCards(cases, testOf, heal, caseStatus, film = new Map()) {
   if (!cases.length) return '<p class="muted">No cases were written for this run.</p>';
   const auto = cases.filter((c) => c.type !== 'manual').length;
   const failing = cases.filter((c) => caseStatus(c) === 'fail').length;
   const intro = `<p class="lead">${cases.length} cases: ${auto} run by Playwright, ${cases.length - auto} to check by hand.${failing ? ` ${failing} failed and ${failing === 1 ? 'is' : 'are'} open below.` : ''} Click a case to see how to reproduce it.</p>`;
   return intro + cases.map((c) => {
     const st = caseStatus(c);
-    const t = byTitle.get(c.testTitle);
+    const t = testOf(c);
     const h = heal.get(c.testTitle);
     const steps = [].concat(c.steps ?? []);
     const stepsHtml = steps.length
@@ -325,10 +355,23 @@ const thumbs = (atts) => atts.filter((a) => a.href && a.contentType?.startsWith(
   .map((a) => `<a href="${esc(a.href)}"><img src="${esc(a.href)}" alt="${esc(a.name)}" loading="lazy"></a>`).join('');
 const traces = (atts) => atts.filter((a) => a.href && a.name === 'trace').map((a) => `<a href="${esc(a.href)}">trace</a>`).join(' ');
 
+const WORST = { fail: 3, flaky: 2, pass: 1, skipped: 0 };
+
+/**
+ * The test run behind a case: same title, narrowed to the case's spec file when it matches, worst status first
+ * (one title can run in several browsers or files).
+ */
+function caseTest(c, tests) {
+  const same = tests.filter((t) => t.title === c.testTitle);
+  const spec = toPosix(c.spec ?? '');
+  const inSpec = same.filter((t) => t.file && spec && `/${spec}`.endsWith(`/${toPosix(t.file)}`));
+  return (inSpec.length ? inSpec : same).sort((a, b) => (WORST[b.status] ?? 4) - (WORST[a.status] ?? 4))[0];
+}
+
 /** Build every page's body. */
 function pages(d) {
   const tests = pwTests(d.pw);
-  const byTitle = new Map(tests.map((t) => [t.title, t]));
+  const testOf = (c) => caseTest(c, tests);
   const heal = new Map(d.heal.map((h) => [h.testTitle, h]));
   const all = issues(d);
   const loadDone = d.load?.status === 'done';
@@ -340,7 +383,9 @@ function pages(d) {
   const tools = stepsOf(d).filter((s) => !s.unit);
   const covPct = d.coverage?.status === 'done' ? d.coverage.total?.pct ?? null : null;
 
+  const unloaded = (d.coverage?.files ?? []).filter((f) => f.loaded === false).length;
   const notices = [];
+  if (v === 'incomplete') notices.push(`Incomplete because: ${esc(gaps(d).join('; '))}.`);
   if (d.preflight?.startCommands?.length) notices.push(`App not fully up. Start it with:<pre>${esc(d.preflight.startCommands.join('\n'))}</pre>`);
   if (d.preflight?.envE2e === 'missing-example') notices.push('<code>e2e/.env.e2e</code> is missing and there is no example to copy — e2e cannot log in.');
   if (d.preflight?.envE2e === 'created') notices.push('<code>e2e/.env.e2e</code> was created from the example — check its values.');
@@ -362,7 +407,7 @@ function pages(d) {
   <div class="tile ${fail ? 't-fail' : 't-pass'}"><b>${fail}</b><span>e2e fail</span></div>
   <div class="tile ${all.some((i) => i.severity === 'high') ? 't-fail' : 't-pass'}"><b>${all.filter((i) => i.severity === 'high').length}</b><span>high issues</span></div>
   <div class="tile"><b>${all.length}</b><span>issues in total</span></div>
-  <div class="tile ${covPct === null ? '' : covPct >= 60 ? 't-pass' : 't-warn'}"><b>${covPct === null ? '—' : `${covPct}%`}</b><span>line coverage</span></div>
+  <div class="tile ${covPct === null ? '' : covPct >= 60 && !unloaded ? 't-pass' : 't-warn'}"><b>${covPct === null ? '—' : `${covPct}%`}</b><span>line coverage${unloaded ? ` · ${unloaded} of ${d.coverage.files.length} files not loaded` : ''}</span></div>
   <div class="tile ${p95 === null ? '' : p95 <= P95_LIMIT_MS ? 't-pass' : 't-warn'}"><b>${p95 === null ? '—' : `${Math.round(p95)} ms`}</b><span>worst p95</span></div>
 </div>
 ${notices.map((n) => `<p class="notice">${n}</p>`).join('')}
@@ -371,11 +416,11 @@ ${trendTable(d.trend)}
 
   const caseStatus = (c) => {
     if (c.type === 'manual') return 'manual';
-    const t = byTitle.get(c.testTitle);
+    const t = testOf(c);
     return t ? t.status : 'not run';
   };
   linkAttachments(tests, d.runDir);
-  const cases = caseCards(d.cases, byTitle, heal, caseStatus, d.film);
+  const cases = caseCards(d.cases, testOf, heal, caseStatus, d.film);
   const e2e = d.pw ? table(['Test', 'Where', 'Status', 'Time', 'Error', 'Video'], tests.map((t) => [
     esc(t.title), loc(t.file, t.line), status(t.status) + (heal.get(t.title) ? ` ${status(heal.get(t.title).outcome)} <small>${esc(heal.get(t.title).note)}</small>` : ''),
     `${(t.duration / 1000).toFixed(1)} s`, t.error ? `<details><summary>error</summary><pre>${esc(t.error)}</pre></details>` : '', `${videos(t.attachments) || `<div class="thumbs">${thumbs(t.attachments)}</div>`}${traces(t.attachments)}`,

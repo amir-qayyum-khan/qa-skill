@@ -9,6 +9,18 @@ import { readJson } from '../lib/util.mjs';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
+test('a local config is still shared when the login opens another server', () => {
+  const before = process.env.E2E_BASE_URL;
+  process.env.E2E_BASE_URL = 'https://dev.shared.example.com';
+  try {
+    const cfg = { app: { frontendUrl: 'http://localhost:4200' } };
+    assert.equal(planFilm([], cfg).shared, true);
+    assert.equal(planFilm([], { app: { ...cfg.app, testEnv: true } }).shared, false);
+  } finally {
+    if (before === undefined) delete process.env.E2E_BASE_URL; else process.env.E2E_BASE_URL = before;
+  }
+});
+
 test('the caption script is valid JavaScript for any step text', () => {
   for (const t of ['Click "Done"', "it's `x`\nnext", '</script><b>', '']) {
     const js = captionJs(t);

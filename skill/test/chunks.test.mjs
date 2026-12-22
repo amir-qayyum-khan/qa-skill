@@ -96,3 +96,10 @@ test('JavaScript files are chunked for review', () => {
   const index = buildChunks(map, { app: { path: repo, graph: 'none.json' } }, run, 20000);
   assert.deepEqual(index.chunks[0].files, ['a.js']);
 });
+
+test('a source file in an unsupported language makes no chunk', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-ch-vue-'));
+  writeFileSync(join(dir, 'a.vue'), '<template></template>\n');
+  const idx = buildChunks({ files: [{ repo: 'app', path: 'a.vue', lang: 'unsupported' }] }, { app: { path: dir, graph: 'g.json' } }, dir);
+  assert.deepEqual(idx.chunks, []);
+});

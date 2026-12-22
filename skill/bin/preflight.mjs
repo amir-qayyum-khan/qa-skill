@@ -105,6 +105,16 @@ export function playwrightCli(e2eDir, cli) {
   return words;
 }
 
+/**
+ * Log in again through the e2e global setup. A grep that matches no test still runs globalSetup, which saves a new login.
+ * @param {object} cfg project config
+ * @throws {Error} "login refresh failed: …"
+ */
+export async function loginE2e(cfg) {
+  const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test', '--grep', 'qa-film-refresh-login', '--pass-with-no-tests'], { cwd: cfg.e2e.dir, timeoutMs: 180000 });
+  if (r.code !== 0) throw new Error(`login refresh failed: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
+}
+
 const state = (s) => (s ? (s.up ? 'up' : 'DOWN') : 'not configured');
 
 /**
@@ -128,7 +138,7 @@ export async function preflight(runDir) {
   const cfg = loadConfig(readJson(join(runDir, 'run.json')).project);
   const { backend, frontend } = await checkApp(cfg.app);
   const graph = {};
-  for (const [name, repo] of Object.entries(cfg.repos)) graph[name] = await graphState(repo.path, repo.graph);
+  for (const [name, repo] of Object.entries(cfg.repos)) graph[name] = await graphState(repo.path, repo.graph ?? 'graphify-out/graph.json');
   const result = {
     backend,
     frontend,

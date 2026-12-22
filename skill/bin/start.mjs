@@ -4,16 +4,10 @@
 // Prints a few key=value lines for the skill to read.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, basename } from 'node:path';
-import { QA_ROOT, projectsDir, loadConfig, resolveProject, runCmd, toPosix, writeJson, isMain } from '../lib/util.mjs';
+import { QA_ROOT, projectsDir, loadConfig, resolveProject, toPosix, writeJson, isMain } from '../lib/util.mjs';
 import { headroomRemoved } from './cost.mjs';
 import { isMapFresh } from './map.mjs';
-
-async function listUntracked(repoPath) {
-  if (!repoPath || !existsSync(repoPath)) return [];
-  const r = await runCmd(['git', '-C', repoPath, 'ls-files', '--others', '--exclude-standard'], { timeoutMs: 10000 });
-  if (r.code !== 0) return [];
-  return r.stdout.split(/\r?\n/).map((s) => toPosix(s.trim())).filter(Boolean).sort();
-}
+import { listUntracked } from './files.mjs';
 
 /**
  * Find the config key for a feature name or alias.
@@ -135,18 +129,18 @@ export async function startRun(cwd, argv, { runsRoot = join(QA_ROOT, 'runs'), kn
   for (let i = 2; existsSync(runDir); i++) runDir = join(runsRoot, project, feature, `${stamp}-${i}`);
   const baselineUntracked = {};
   for (const [name, repo] of Object.entries(cfg.repos ?? {})) {
-    baselineUntracked[name] = await listUntracked(repo.path);
+    baselineUntracked[name] = repo.path && existsSync(repo.path) ? listUntracked(cfg, feature, repo.path) : [];
   }
   mkdirSync(runDir, { recursive: true });
   writeJson(join(runDir, 'run.json'), {
     project, feature, startedAt: now.toISOString(), target: args.target, flags: args.flags, cwd,
     sessionId: process.env.CLAUDE_CODE_SESSION_ID ?? null, headroomStart: await headroomRemoved(),
-    baselineUntracked,
+    baselineUntracked, baselineIgnored: true,
   });
 
   knowledgeDir ??= join(QA_ROOT, 'projects', project, 'knowledge');
   const cachedMap = join(knowledgeDir, `${feature}.map.json`);
-  const mapFresh = !args.refreshMap && await isMapFresh(cachedMap, cfg);
+  const mapFresh = !args.refreshMap && await isMapFresh(cachedMap, cfg, feature);
   if (mapFresh) copyFileSync(cachedMap, join(runDir, 'map.json'));
   return { project, feature, runDir, configPath, knowledgePath: join(knowledgeDir, `${feature}.md`), mapFresh, qaRoot: QA_ROOT };
 }
