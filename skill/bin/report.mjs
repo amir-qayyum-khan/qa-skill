@@ -10,8 +10,12 @@ const PAGES = [
   ['performance', 'Performance'], ['issues', 'Issues'], ['council', 'Council review'], ['manual', 'Manually tested'],
 ];
 const SEV_RANK = { high: 0, medium: 1, low: 2 };
-// Agents write severities, so "High" or "critical" must not slip past the verdict: unknown words count as high.
-const severity = (s) => { const v = String(s ?? '').toLowerCase(); return v in SEV_RANK ? v : ['info', 'nit'].includes(v) ? 'low' : 'high'; };
+// Agents write severities ("High", "P1 ", "critical"), so match the leading word; unknown words count as high.
+const severity = (s) => {
+  const v = String(s ?? '').trim().toLowerCase();
+  if (/^(medium|moderate|p2)\b/.test(v)) return 'medium';
+  return /^(low|minor|trivial|info|informational|nit|p3)\b/.test(v) ? 'low' : 'high';
+};
 // Simple pass/fail lines for the load table; the config has no per-endpoint targets yet.
 const P95_LIMIT_MS = 1000;
 const ERR_LIMIT = 0.01;
@@ -133,6 +137,8 @@ export function gaps(d) {
   if (steps.some((s) => s.status === 'error')) out.push('a check tool failed to run');
   if (selected(d, 'quality') && !d.checks) out.push('checks did not run');
   else if (selected(d, 'quality') && !steps.length) out.push('no checks are configured (add them to "checks" in qa.config.json)');
+  else if (selected(d, 'quality') && steps.every((s) => s.status === 'skipped')) out.push('every check was skipped');
+  if ((d.run?.flags ?? []).includes('--council') && !Array.isArray(d.council?.findings)) out.push('the council review has no readable results');
   if (selected(d, 'review')) {
     const chunks = d.chunks?.chunks;
     if (!Array.isArray(chunks)) out.push('the code review did not run');
@@ -150,7 +156,7 @@ export function gaps(d) {
  */
 export function verdict(d) {
   const failed = pwTests(d.pw).some((t) => t.status === 'fail') || stepsOf(d).some((s) => s.status === 'fail')
-    || d.findings.some((f) => f.severity === 'high') || [].concat(d.council?.findings ?? []).some((f) => /^p[01]$/i.test(f?.severity));
+    || d.findings.some((f) => f.severity === 'high') || (Array.isArray(d.council?.findings) ? d.council.findings : []).some((f) => severity(f?.severity) === 'high');
   if (failed) return 'fail';
   return gaps(d).length ? 'incomplete' : 'pass';
 }
@@ -183,8 +189,7 @@ const prose = (t) => {
   const lead = lines.filter((l) => !/^\s*- /.test(l)).join(' ').trim();
   return (lead ? `<p>${inline(lead)}</p>` : '') + (items ? `<ul>${items}</ul>` : '');
 };
-const P_SEV = { P0: 'high', P1: 'high', P2: 'medium', P3: 'low' };
-const pSev = (p) => `<span class="sev sev-${P_SEV[p] ?? 'low'}">${esc(p)}</span>`;
+const pSev = (p) => `<span class="sev sev-${severity(p)}">${esc(p)}</span>`;
 
 /**
  * The Council review page: the /review-council synthesis saved as council.json.
@@ -193,10 +198,10 @@ const pSev = (p) => `<span class="sev sev-${P_SEV[p] ?? 'low'}">${esc(p)}</span>
  */
 function councilPage(c) {
   if (!c) return notRun('the council review did not run. Run /qa with --council to add it.');
-  const findings = [...(c.findings ?? [])].sort((a, b) => String(a.severity).localeCompare(String(b.severity)));
+  const findings = (Array.isArray(c.findings) ? c.findings.filter(Boolean) : []).sort((a, b) => String(a.severity).localeCompare(String(b.severity)));
   const by = (x) => esc([].concat(x.sources ?? []).join(', '));
   return `<p class="lead">${findings.length} findings from ${(c.reviewers ?? []).length} reviewers, each checked against the code${c.scope ? ` (${esc(c.scope)})` : ''}. Found by: sec = security, perf = performance, logic, reg = regression, rob = robustness.</p>
-<h2>Findings</h2>${table(['Severity', 'Found by', 'Issue', 'Where', 'Why', 'Fix'], findings.map((f) => Object.assign([pSev(f.severity), by(f), esc(f.title), loc(f.file, f.line), prose(f.why), prose(f.fix)], { sev: P_SEV[f.severity] ?? 'low' })), 'issues')}
+<h2>Findings</h2>${table(['Severity', 'Found by', 'Issue', 'Where', 'Why', 'Fix'], findings.map((f) => Object.assign([pSev(f.severity), by(f), esc(f.title), loc(f.file, f.line), prose(f.why), prose(f.fix)], { sev: severity(f.severity) })), 'issues')}
 ${(c.disagreements ?? []).length ? `<h2>Where reviewers disagreed</h2><ul>${c.disagreements.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>` : ''}
 <h2>Dismissed after checking the code</h2>${table(['Found by', 'Claim', 'Where', 'Why dismissed'], (c.dismissed ?? []).map((x) => [by(x), esc(x.title), loc(x.file, x.line), prose(x.reason)]))}
 <h2>Reviewers</h2>${table(['Reviewer', 'Model', 'Status', 'Note'], (c.reviewers ?? []).map((r) => [esc(r.name), esc(r.model ?? ''), status(r.status), esc(r.note ?? '')]))}`;

@@ -53,8 +53,9 @@ function catalogPaths(cfg, feature, repoPath) {
  */
 export function listUntracked(cfg, feature, repoPath, { ignored = true } = {}) {
   const list = (args) => {
-    const r = gitSync(repoPath, ['ls-files', '--others', ...args]);
-    return r.status === 0 ? r.stdout.split(/\r?\n/).map((s) => toPosix(s.trim())).filter(Boolean) : null;
+    // -z: without it git quotes non-ASCII names, and those files are never tracked.
+    const r = gitSync(repoPath, ['ls-files', '-z', '--others', ...args]);
+    return r.status === 0 ? r.stdout.split('\0').filter(Boolean).map(toPosix) : null;
   };
   const plain = list(['--exclude-standard']);
   if (!plain) return null;
@@ -128,7 +129,9 @@ export function recordCreatedFiles(runDir, { cfg } = {}) {
     if (!repoPath || !existsSync(repoPath)) continue;
     // null = git failed at the start, so there is no telling which files were already there.
     // The same when the run has no baseline at all for this repo.
-    const current = !Array.isArray(run.baselineUntracked?.[repoName]) ? null
+    // Also a baseline holding git-quoted names (written before `ls-files -z`): it would not match today's listing.
+    const before = run.baselineUntracked?.[repoName];
+    const current = !Array.isArray(before) || before.some((p) => String(p).startsWith('"')) ? null
       // Older runs have no ignored files in their baseline, so ignored files are not looked at for them.
       : listUntracked(config, run.feature, repoPath, { ignored: run.baselineIgnored === true });
     if (!current) { skippedRepos.push(repoName); continue; }
@@ -295,7 +298,7 @@ export function keepCreatedFiles(runDir, targets, { stage = false, cfg } = {}) {
       if (stage) {
         const repoPath = config.repos?.[f.repo]?.path;
         if (repoPath && existsSync(resolve(repoPath, f.path))) {
-          const r = gitSync(repoPath, ['add', '--', f.path]);
+          const r = gitSync(repoPath, ['add', '-f', '--', `:(literal)${f.path}`]);
           if (r.status === 0) staged.push(key);
         }
       }

@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 /** Absolute path of the qa-skill repo root. */
 export const QA_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -18,18 +19,13 @@ export function projectsDir() {
 }
 
 /**
- * Parse a KEY=VALUE env file. Blank lines and # comments are ignored; surrounding quotes are stripped.
+ * Parse an env file with Node's own parser, so this reads exactly what process.loadEnvFile gives the Playwright
+ * setup (`export KEY=…`, inline comments). A difference here would let the shared-server guard check the wrong URL.
  * @param {string} path env file path
  * @returns {Record<string,string>} parsed values, {} when the file is missing
  */
 function readEnvFile(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (m) out[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
-  }
-  return out;
+  return existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {};
 }
 
 /**

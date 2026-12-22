@@ -129,7 +129,7 @@ export async function startRun(cwd, argv, { runsRoot = join(QA_ROOT, 'runs'), kn
   for (let i = 2; existsSync(runDir); i++) runDir = join(runsRoot, project, feature, `${stamp}-${i}`);
   const baselineUntracked = {};
   for (const [name, repo] of Object.entries(cfg.repos ?? {})) {
-    baselineUntracked[name] = repo.path && existsSync(repo.path) ? listUntracked(cfg, feature, repo.path) : [];
+    baselineUntracked[name] = repo.path && existsSync(repo.path) ? listUntracked(cfg, feature, repo.path) : null;
   }
   mkdirSync(runDir, { recursive: true });
   writeJson(join(runDir, 'run.json'), {

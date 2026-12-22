@@ -508,3 +508,20 @@ test('unset sides are reported as not configured, never as not reachable', () =>
   writeReport(noFe);
   assert.match(page(noFe, 'tests'), /no frontend configured/);
 });
+
+test('skipped checks and unreadable council results are not a pass', () => {
+  assert.equal(verdict(base({ checks: { steps: [{ name: 'lint', status: 'skipped' }] } })), 'incomplete');
+  for (const council of [null, [], { findings: 'none' }]) {
+    assert.equal(verdict(base({ run: { flags: ['--council'] }, council })), 'incomplete', JSON.stringify(council));
+  }
+  assert.equal(verdict(base({ run: { flags: ['--council'] }, council: { findings: [] } })), 'pass');
+});
+
+test('council and review severities are read the same way', () => {
+  for (const s of ['P0', 'p1 ', 'P1 - blocker', 'P0/P1', 'High', 'Critical']) {
+    assert.equal(verdict(base({ council: { findings: [{ severity: s }] } })), 'fail', s);
+  }
+  for (const s of ['P2', 'P3', 'minor', 'Moderate', ' Low ']) {
+    assert.equal(verdict(base({ council: { findings: [{ severity: s }] } })), 'pass', s);
+  }
+});

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg, isLocalUrl } from '../lib/util.mjs';
+import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg, isLocalUrl, sharedServer } from '../lib/util.mjs';
 
 const FIXTURE_PROJECTS = fileURLToPath(new URL('./fixtures/projects', import.meta.url));
 
@@ -46,7 +46,7 @@ test('loadConfig safely expands env vars with quotes, backslashes, and newlines'
   const appRoot = join(dir, 'app');
   mkdirSync(join(dir, 'proj'), { recursive: true });
   mkdirSync(join(appRoot, 'e2e'), { recursive: true });
-  writeFileSync(join(appRoot, 'e2e', '.env.e2e'), 'SPECIAL_VAL="a\\"b\\\\c"\n');
+  writeFileSync(join(appRoot, 'e2e', '.env.e2e'), 'SPECIAL_VAL=\'a\\"b\\\\c\'\n');
   writeFileSync(join(dir, 'proj', 'qa.config.json'), JSON.stringify({
     name: 'proj',
     root: appRoot,
@@ -227,4 +227,10 @@ test('resolveProject picks the deepest project and names a broken config', async
   } finally {
     if (before === undefined) delete process.env.QA_PROJECTS_DIR; else process.env.QA_PROJECTS_DIR = before;
   }
+});
+
+test('an export line in the env file still trips the shared-server guard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-env-'));
+  writeFileSync(join(dir, '.env.e2e'), 'export E2E_BASE_URL=https://stage.example.com # stage\n');
+  assert.equal(sharedServer({ app: { frontendUrl: 'http://localhost:4200' }, e2e: { dir, envFile: '.env.e2e' } }), true);
 });

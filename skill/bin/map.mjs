@@ -95,7 +95,8 @@ export async function filesUnder(paths, config) {
     const holder = repos.filter(([, root]) => inside(abs, root)).sort((a, b) => b[1].length - a[1].length)[0];
     for (const [repo, root] of holder ? [holder] : repos.filter(([, root]) => inside(root, abs))) {
       const r = await runCmd(['git', '-C', root, 'ls-files', '-co', '--exclude-standard', '-z', '--', holder ? relative(root, abs) || '.' : '.'], { timeoutMs: 60000 });
-      for (const path of r.code === 0 ? r.stdout.split('\0').filter(Boolean) : []) {
+      if (r.code !== 0) throw new Error(`git cannot list ${root}: ${r.stderr.trim()}`);
+      for (const path of r.stdout.split('\0').filter(Boolean)) {
         const file = join(root, path);
         if (langOf(path) === 'other' || TEST_FILE.test(path) || NOT_SOURCE.test(path) || (e2e && inside(file, e2e)) || !existsSync(file)) continue;
         out.set(`${repo}:${path}`, { repo, path });
@@ -119,7 +120,9 @@ export async function isMapFresh(knowledgeMapPath, config, feature) {
   const paths = config.features?.[feature]?.paths;
   if (paths?.length) {
     const keys = (files) => files.map((f) => `${f.repo}:${toPosix(f.path)}`).sort().join('\n');
-    if (keys(await filesUnder(paths, config)) !== keys(cached.files)) return false;
+    // A listing git cannot produce means "rescan", not "abort the start"; buildMap then reports the error.
+    const now = await filesUnder(paths, config).catch(() => null);
+    if (!now || keys(now) !== keys(cached.files)) return false;
   }
   for (const [repo, sha] of Object.entries(cached.heads)) {
     if (!config.repos[repo]) return false;
@@ -155,8 +158,9 @@ export async function buildMap(runDir) {
   const cfg = loadConfig(run.project);
   const raw = readJson(join(runDir, 'map.raw.json'));
   // When the feature is a folder or file list, that list decides the files; the scout still supplies the rest.
-  const listed = await filesUnder(cfg.features[run.feature]?.paths, cfg);
-  const { files, rejected, unitTests } = validateMap(listed.length ? { ...raw, files: listed } : raw, cfg);
+  // An empty listing stays empty: falling back to the scout's files would review code outside the feature.
+  const paths = cfg.features[run.feature]?.paths;
+  const { files, rejected, unitTests } = validateMap(paths?.length ? { ...raw, files: await filesUnder(paths, cfg) } : raw, cfg);
   const heads = {};
   for (const repo of new Set(files.map((f) => f.repo))) {
     heads[repo] = await lastCommit(cfg.repos[repo].path, files.filter((f) => f.repo === repo).map((f) => f.path));

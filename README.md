@@ -218,7 +218,7 @@ Every full `/qa` run records videos and embeds them in the HTML report:
 - **Videos off, screenshots instead:** add `"film": { "video": false }`. Playwright then takes a screenshot of every test, `qa-film` takes a screenshot of every manual step (with its caption), and the report shows the images. You no longer need `ffmpeg` or `ffprobe`; manual cases still need `agent-browser`.
 - **Shared servers:** if your frontend or backend URL is not on your own machine, the walkthrough stops before any step that would create, save, book, send, pay or delete, and marks that case `partial`.
 - **Shared servers, Playwright:** specs may save or delete data, so `/qa` asks for your yes before running them against a shared server.
-- **Verdict:** PASS needs something to have run. No configured `checks`, no end-to-end test, a Playwright error or unsupported source files give INCOMPLETE, and the report says why.
+- **Verdict:** PASS needs something to have run. No configured `checks`, no end-to-end test, a Playwright error or unsupported source files, every check skipped, or `--council` without readable results give INCOMPLETE, and the report says why.
 
 **Test servers.** By default the filmed walkthrough never saves, books, sends or deletes anything when your app or API URL is not on your own machine. If that server is a test environment where creating data is fine, add `"app": { "testEnv": true }` to `qa.config.json`. Load tests keep their own safety rules and are not affected.
 

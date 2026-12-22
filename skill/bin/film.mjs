@@ -85,6 +85,25 @@ export function freshState(state, now) {
   return out;
 }
 
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * The URL to film. The configured one wins (the first saved origin can be a separate sign-in site), except when
+ * the login was saved under another name for this machine (localhost vs 127.0.0.1): the browser would open logged out.
+ * @param {string} configured e2eBaseUrl(cfg), may be ""
+ * @param {string[]} saved origins the login was saved for
+ * @returns {string}
+ */
+export function appUrl(configured, saved) {
+  if (!configured) return saved[0] || 'http://localhost:3000';
+  if (!URL.canParse(configured)) return configured;
+  const want = new URL(configured);
+  if (!LOOPBACK.includes(want.hostname) || saved.includes(want.origin)) return configured;
+  const twin = saved.filter((o) => URL.canParse(o)).map((o) => new URL(o))
+    .find((u) => LOOPBACK.includes(u.hostname) && u.protocol === want.protocol && u.port === want.port);
+  return twin ? twin.origin : configured;
+}
+
 /** {width, height, duration} of a video, or null when ffprobe cannot read it. */
 function probe(path, env = process.env) {
   const r = runSyncCross(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', path], { encoding: 'utf8', env });
@@ -195,8 +214,8 @@ export async function refreshLogin(runDir, cfg = loadConfig(readJson(join(runDir
   const state = JSON.parse(readFileSync(join(cfg.e2e.dir, cfg.e2e.storageState), 'utf8'));
   mkdirSync(join(runDir, 'videos'), { recursive: true });
   writeFileSync(join(runDir, 'videos', '.state.json'), JSON.stringify(freshState(state, Date.now())), { mode: 0o600 });
-  // The configured URL first: the first saved origin can be a separate sign-in site.
-  return e2eBaseUrl(cfg) || state.origins?.[0]?.origin || 'http://localhost:3000';
+  const session = readJson(join(cfg.e2e.dir, dirname(cfg.e2e.storageState), 'sessionStorage.json'), {});
+  return appUrl(e2eBaseUrl(cfg), [...(state.origins ?? []).map((o) => o.origin), ...Object.keys(session ?? {})]);
 }
 
 /**

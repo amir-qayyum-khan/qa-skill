@@ -198,3 +198,24 @@ test('record sees ignored files, and a failed git listing never makes files clea
   const failed = recordCreatedFiles(runDir, { cfg: config });
   assert.deepEqual([failed.files, failed.skippedRepos], [[], Object.keys(config.repos)]);
 });
+
+test('accented and ignored generated files are tracked and can be staged', () => {
+  const { repo, runDir, cfg, git } = makeGitProject();
+  writeFileSync(join(repo, '.git', 'info', 'exclude'), 'e2e/specs/\n');
+  const run = readJson(join(runDir, 'run.json'));
+  writeJson(join(runDir, 'run.json'), { ...run, baselineIgnored: true });
+  writeFileSync(join(repo, 'e2e', 'specs', 'checkout', 'café.spec.ts'), '// generated\n');
+  const rel = 'e2e/specs/checkout/café.spec.ts';
+  assert.ok(recordCreatedFiles(runDir, { cfg }).files.some((f) => f.path === rel));
+  assert.deepEqual(keepCreatedFiles(runDir, [rel], { stage: true, cfg }).staged, [`app:${rel}`]);
+  assert.match(git('-c', 'core.quotepath=false', 'diff', '--cached', '--name-only'), /café/);
+});
+
+test('a baseline with git-quoted names never makes files cleanable', () => {
+  const { repo, runDir, cfg } = makeGitProject();
+  const run = readJson(join(runDir, 'run.json'));
+  writeJson(join(runDir, 'run.json'), { ...run, baselineUntracked: { app: ['"caf/303/251.spec.ts"'] } });
+  writeFileSync(join(repo, 'e2e', 'specs', 'checkout', 'café.spec.ts'), '// developer draft\n');
+  const m = recordCreatedFiles(runDir, { cfg });
+  assert.deepEqual([m.files, m.skippedRepos], [[], ['app']]);
+});
