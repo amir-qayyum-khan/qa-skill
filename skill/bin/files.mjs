@@ -28,7 +28,41 @@ function sha256(path) {
 }
 
 function gitSync(repoPath, args) {
-  return spawnSync('git', ['-C', repoPath, ...args], { encoding: 'utf8' });
+  return spawnSync('git', ['-C', repoPath, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
+}
+
+// Generated unit tests and their Karma files, wherever they land.
+const QA_PATTERNS = ['**/*.qa.spec.ts', '**/test_qa_*.py', '**/test-qa-*.ts', '**/tsconfig.qa-*.spec.json'].map((p) => `:(glob)${p}`);
+
+/** Repo-relative catalog files of a feature: its catalog and the catalog README next to it. */
+function catalogPaths(cfg, feature, repoPath) {
+  const catalog = cfg?.features?.[feature]?.catalog;
+  if (!catalog || !cfg.e2e?.dir) return [];
+  const abs = resolve(cfg.e2e.dir, catalog);
+  return [abs, join(dirname(abs), 'README.md')].filter((p) => isInside(p, repoPath)).map((p) => stripRepoPrefix(p, repoPath));
+}
+
+/**
+ * Untracked files of one repo. The run's baseline and `record` both use this, so they always see the same files.
+ * With `ignored`, git-ignored files that /qa could have written for this feature are listed too.
+ * @param {object} cfg
+ * @param {string} feature
+ * @param {string} repoPath
+ * @param {{ignored?:boolean}} [opts]
+ * @returns {string[]|null} null when git fails: an empty list would make every existing file look generated
+ */
+export function listUntracked(cfg, feature, repoPath, { ignored = true } = {}) {
+  const list = (args) => {
+    // -z: without it git quotes non-ASCII names, and those files are never tracked.
+    const r = gitSync(repoPath, ['ls-files', '-z', '--others', ...args]);
+    return r.status === 0 ? r.stdout.split('\0').filter(Boolean).map(toPosix) : null;
+  };
+  const plain = list(['--exclude-standard']);
+  if (!plain) return null;
+  if (!ignored) return plain.sort();
+  const spec = specDirRelativeToRepo(cfg, feature, repoPath);
+  const extra = list(['--exclude=node_modules', '--', ...QA_PATTERNS, ...(spec ? [spec] : []), ...catalogPaths(cfg, feature, repoPath)]);
+  return extra ? [...new Set([...plain, ...extra])].sort() : null;
 }
 
 function specDirRelativeToRepo(cfg, feature, repoPath) {
@@ -87,42 +121,46 @@ export function recordCreatedFiles(runDir, { cfg } = {}) {
 
   const files = [];
   const modifiedTracked = [];
+  const newDocs = [];
+  const skippedRepos = [];
 
   for (const [repoName, repo] of Object.entries(config.repos ?? {})) {
     const repoPath = repo?.path;
     if (!repoPath || !existsSync(repoPath)) continue;
-    const baseline = new Set((run.baselineUntracked?.[repoName] ?? []).map((p) => toPosix(p)));
+    // null = git failed at the start, so there is no telling which files were already there.
+    // The same when the run has no baseline at all for this repo.
+    // Also a baseline holding git-quoted names (written before `ls-files -z`): it would not match today's listing.
+    const before = run.baselineUntracked?.[repoName];
+    const current = !Array.isArray(before) || before.some((p) => String(p).startsWith('"')) ? null
+      // Older runs have no ignored files in their baseline, so ignored files are not looked at for them.
+      : listUntracked(config, run.feature, repoPath, { ignored: run.baselineIgnored === true });
+    if (!current) { skippedRepos.push(repoName); continue; }
+    const baseline = new Set(run.baselineUntracked[repoName].map((p) => toPosix(p)));
     const specDirRel = specDirRelativeToRepo(config, run.feature, repoPath);
 
-    const ls = gitSync(repoPath, ['ls-files', '--others', '--exclude-standard']);
-    if (ls.status === 0) {
-      for (const rawLine of ls.stdout.split(/\r?\n/)) {
-        const rel = toPosix(rawLine.trim());
-        if (!rel || baseline.has(rel)) continue;
-        const kind = classifyTaskFile(rel, { specDirRel });
-        if (!kind) continue;
-        const abs = resolve(repoPath, rel);
-        if (!isInside(abs, repoPath) || !existsSync(abs)) continue;
-        files.push({
-          repo: repoName,
-          path: rel,
-          kind,
-          sha256: sha256(abs),
-          kept: prevKept.has(`${repoName}:${rel}`),
-        });
-      }
+    for (const rel of current) {
+      if (baseline.has(rel)) continue;
+      const kind = classifyTaskFile(rel, { specDirRel });
+      if (!kind) continue;
+      const abs = resolve(repoPath, rel);
+      if (!isInside(abs, repoPath) || !existsSync(abs)) continue;
+      files.push({
+        repo: repoName,
+        path: rel,
+        kind,
+        sha256: sha256(abs),
+        kept: prevKept.has(`${repoName}:${rel}`),
+      });
     }
 
-    const catalog = config.features?.[run.feature]?.catalog;
-    if (catalog && config.e2e?.dir) {
-      const absCatalog = resolve(config.e2e.dir, catalog);
-      if (isInside(absCatalog, repoPath)) {
-        const catalogRel = stripRepoPrefix(absCatalog, repoPath);
-        const st = gitSync(repoPath, ['status', '--porcelain', '--', catalogRel]);
-        if (st.status === 0 && st.stdout.trim() && !st.stdout.trimStart().startsWith('??')) {
-          modifiedTracked.push({ repo: repoName, path: catalogRel });
-        }
+    // Catalog text is reported and bundled, never cleaned.
+    for (const rel of catalogPaths(config, run.feature, repoPath)) {
+      if (current.includes(rel)) {
+        if (!baseline.has(rel)) newDocs.push({ repo: repoName, path: rel });
+        continue;
       }
+      const st = gitSync(repoPath, ['status', '--porcelain', '--', rel]);
+      if (st.status === 0 && st.stdout.trim() && !/^(\?\?|!!)/.test(st.stdout)) modifiedTracked.push({ repo: repoName, path: rel });
     }
   }
 
@@ -132,6 +170,8 @@ export function recordCreatedFiles(runDir, { cfg } = {}) {
     recordedAt: new Date().toISOString(),
     files,
     modifiedTracked,
+    newDocs,
+    skippedRepos,
   };
   writeJson(join(runDir, 'created.json'), manifest);
   return manifest;
@@ -176,6 +216,8 @@ export function inspectCreatedFiles(runDir, { cfg } = {}) {
     runDir,
     items,
     modifiedTracked: manifest.modifiedTracked ?? [],
+    newDocs: manifest.newDocs ?? [],
+    skippedRepos: manifest.skippedRepos ?? [],
   };
 }
 
@@ -198,6 +240,15 @@ export function bundleCreatedFiles(runDir, { outDir = join(runDir, 'bundle'), cf
     copied.push(`${item.repo}:${item.path}`);
   }
 
+  for (const doc of inspected.newDocs ?? []) {
+    const repoPath = config.repos?.[doc.repo]?.path;
+    if (!repoPath || !existsSync(join(repoPath, doc.path))) continue;
+    const dest = join(outDir, 'files', doc.repo, doc.path);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(repoPath, doc.path), dest);
+    copied.push(`${doc.repo}:${doc.path}`);
+  }
+
   let patchText = '';
   for (const mod of inspected.modifiedTracked) {
     const repoPath = config.repos?.[mod.repo]?.path;
@@ -218,6 +269,7 @@ export function bundleCreatedFiles(runDir, { outDir = join(runDir, 'bundle'), cf
     copied,
     items: inspected.items.map(({ abs: _abs, ...rest }) => rest),
     modifiedTracked: inspected.modifiedTracked,
+    newDocs: inspected.newDocs,
   });
   return { outDir, copied, patchPath };
 }
@@ -246,7 +298,7 @@ export function keepCreatedFiles(runDir, targets, { stage = false, cfg } = {}) {
       if (stage) {
         const repoPath = config.repos?.[f.repo]?.path;
         if (repoPath && existsSync(resolve(repoPath, f.path))) {
-          const r = gitSync(repoPath, ['add', '--', f.path]);
+          const r = gitSync(repoPath, ['add', '-f', '--', `:(literal)${f.path}`]);
           if (r.status === 0) staged.push(key);
         }
       }
@@ -337,12 +389,14 @@ if (isMain(import.meta.url)) {
       const runDir = target === 'latest' ? latestRunDir(process.cwd()) : target;
       if (cmd === 'record') {
         const m = recordCreatedFiles(runDir);
-        console.log(`recorded ${m.files.length} task file(s), ${m.modifiedTracked.length} modified catalog file(s)`);
+        console.log(`recorded ${m.files.length} task file(s), ${m.modifiedTracked.length} modified catalog file(s)${m.newDocs.length ? `, ${m.newDocs.length} new catalog file(s)` : ''}${m.skippedRepos.length ? ` · NOT recorded (no file list from the start of the run): ${m.skippedRepos.join(', ')}` : ''}`);
       } else if (cmd === 'list') {
         const r = inspectCreatedFiles(runDir);
         if (r.manifestMissing) console.log('no created.json manifest in run folder');
         for (const i of r.items) console.log(`[${i.status}] (${i.kind}) ${i.repo}:${i.path}`);
         for (const m of r.modifiedTracked) console.log(`[modified-tracked] ${m.repo}:${m.path}`);
+        for (const m of r.newDocs ?? []) console.log(`[new-catalog] ${m.repo}:${m.path}`);
+        if (r.skippedRepos?.length) console.log(`not recorded (no file list from the start of the run): ${r.skippedRepos.join(', ')}`);
       } else if (cmd === 'bundle') {
         const outIdx = rest.indexOf('--out');
         const outDir = outIdx >= 0 ? rest[outIdx + 1] : undefined;

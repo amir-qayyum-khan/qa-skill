@@ -1,7 +1,8 @@
 // Step 5b: k6 load test on the feature's endpoints. Local by default; stage only when run.json says so.
 // Usage: node load.mjs <runDir> [--plan] [--yes]   (--plan prints what would run; --yes = user approved a stage run)
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { loginE2e, playwrightState } from './preflight.mjs';
 import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl } from '../lib/util.mjs';
 
 /**
@@ -91,7 +92,7 @@ export function handleSummary(data) {
 }
 
 /**
- * Read the auth token Playwright's globalSetup saved (localStorage key "token", any origin).
+ * Read the auth token Playwright's globalSetup saved (key "token" in localStorage or sessionStorage, any origin).
  * @param {string} storageStatePath
  * @returns {string|null}
  */
@@ -101,7 +102,8 @@ export function readToken(storageStatePath) {
     const t = o.localStorage?.find((x) => x.name === 'token')?.value;
     if (t) return t;
   }
-  return null;
+  const session = readJson(join(dirname(storageStatePath), 'sessionStorage.json'), {});
+  return Object.values(session ?? {}).map((v) => v?.token).find(Boolean) ?? null;
 }
 
 /**
@@ -172,14 +174,26 @@ export async function runLoad(runDir, { planOnly = false, yes = false } = {}) {
 
   const write = (o) => { const r = { ...base, ...o }; writeJson(join(runDir, 'load.json'), r); return r; };
   // A "local" target that points at a dev/stage host is still someone else's server.
-  const shared = base.target === 'stage' || !isLocalUrl(limits.baseUrl);
+  const { shared } = base;
   if (shared && (run.flags ?? []).includes('--load-writes')) return write({ status: 'error', reason: `write endpoints are never load tested on ${base.target === 'stage' ? 'stage' : 'a shared server'}` });
   if (shared && !yes) return write({ status: 'error', reason: base.target === 'stage' ? 'stage load needs an explicit yes (--yes)' : `${limits.baseUrl} is a shared server, not this machine: load needs an explicit yes (--yes)` });
   if (base.target === 'local' && !cfg.app?.backendUrl) return write({ status: 'skipped', reason: 'no backend configured' });
   if (!eps.length) return write({ status: 'skipped', reason: 'no loadable endpoints in feature map' });
   if (base.target === 'local' && readJson(join(runDir, 'preflight.json'), {}).backend?.up === false) return write({ status: 'skipped', reason: 'backend not reachable' });
-  const token = readToken(join(cfg.e2e.dir, cfg.e2e.storageState));
-  if (!token) return write({ status: 'error', reason: 'no auth token: run e2e once to log in' });
+  // Tokens are short-lived and the Playwright run before this can be long, so log in again.
+  // The global setup deletes the saved login before it signs in, so keep the old token in case that fails.
+  const stateFile = join(cfg.e2e.dir, cfg.e2e.storageState);
+  const saved = readToken(stateFile);
+  let loginError = '';
+  const frontendDown = readJson(join(runDir, 'preflight.json'), {}).frontend?.up === false;
+  if (!frontendDown && playwrightState(cfg.e2e.dir) === 'ok') await loginE2e(cfg).catch((e) => { loginError = ` (${e.message})`; });
+  const token = readToken(stateFile) ?? saved;
+  if (!token) {
+    const why = readJson(stateFile, null)?.cookies?.length
+      ? 'no "token" in localStorage or sessionStorage: the load test sends a Bearer token and cannot use a cookie login'
+      : 'no auth token: run e2e once to log in';
+    return write({ status: 'error', reason: why + loginError });
+  }
 
   // docker -v needs an absolute host path; a relative one is taken as a volume name.
   const dir = resolve(runDir, 'load');

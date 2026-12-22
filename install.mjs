@@ -19,7 +19,7 @@ function clientDirs(homeDir) {
 function removeExisting(dest) {
   const st = lstatSync(dest, { throwIfNoEntry: false });
   if (!st) return;
-  if (st.isSymbolicLink()) {
+  if (st.isSymbolicLink()) { // also true for a Windows junction
     unlinkSync(dest);
   } else {
     rmSync(dest, { recursive: true, force: true });
@@ -55,6 +55,11 @@ export function installQa({
   const agentFiles = existsSync(srcAgentsDir)
     ? readdirSync(srcAgentsDir).filter((f) => /^qa-.*\.md$/.test(f)).sort()
     : [];
+
+  // Checked for every client before anything changes: a real folder here is someone's own skill, not a link we made.
+  const taken = clients.flatMap((c) => ['qa', ...extraSkills.map((s) => s.name)].map((n) => join(dirsMap[c].skillsDir, n)))
+    .filter((dest) => { const st = lstatSync(dest, { throwIfNoEntry: false }); return st && !st.isSymbolicLink(); });
+  if (taken.length) throw new Error(`not installing: these already exist and are not links. Move or delete them, then run again:\n  ${taken.join('\n  ')}`);
 
   const results = [];
   for (const client of clients) {

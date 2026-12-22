@@ -230,3 +230,13 @@ test('a "local" target that points at a dev host needs a yes and never gets writ
     assert.equal((await runLoad(dir, { planOnly: true })).shared, true);
   } finally { delete process.env.QA_PROJECTS_DIR; }
 });
+
+test('readToken falls back to a sessionStorage login', async () => {
+  const fs = await import('node:fs');
+  const { readToken } = await import('../bin/load.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'qa-tok-'));
+  fs.writeFileSync(join(dir, 'storageState.json'), '{"origins":[]}');
+  assert.equal(readToken(join(dir, 'storageState.json')), null);
+  fs.writeFileSync(join(dir, 'sessionStorage.json'), '{"http://127.0.0.1":{"token":"abc"}}');
+  assert.equal(readToken(join(dir, 'storageState.json')), 'abc');
+});

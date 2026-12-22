@@ -96,8 +96,44 @@ test('renderPage marks the active page and links the stylesheet', () => {
   assert.match(html, /<meta name="viewport"/);
 });
 
-const base = (o = {}) => ({ run: { flags: [] }, preflight: null, map: {}, checks: { steps: [] }, cases: [], pw: { suites: [] }, heal: [],
-  load: null, chunks: { chunks: [] }, findings: [], findingsFiles: 0, cost: null, ...o });
+const passing = { suites: [{ specs: [{ title: 't', tests: [{ status: 'expected', results: [] }] }] }] };
+const base = (o = {}) => ({ run: { flags: [] }, preflight: null, map: {}, checks: { steps: [{ name: 'lint', status: 'pass' }] }, cases: [], pw: passing, heal: [],
+  load: null, chunks: { chunks: [{ id: 'c001' }] }, findings: [], findingsFiles: 1, cost: null, ...o });
+
+test('a run that tested nothing is not a pass', () => {
+  assert.equal(verdict(base()), 'pass');
+  const skipped = { suites: [{ specs: [{ title: 't', tests: [{ status: 'skipped', results: [] }] }] }] };
+  for (const o of [
+    { pw: { suites: [] } },
+    { pw: skipped },
+    { pw: { ...passing, errors: [{ message: 'Error: login failed' }] } },
+    { checks: { steps: [] } },
+    { chunks: { chunks: [] }, findingsFiles: 0 },
+    { map: { files: [{ path: 'a.vue', lang: 'unsupported' }] } },
+  ]) assert.equal(verdict(base(o)), 'incomplete', JSON.stringify(o));
+});
+
+test('serious findings fail the verdict however the agent wrote them', () => {
+  assert.equal(verdict(base({ council: { findings: [{ severity: 'P0' }] } })), 'fail');
+  const dir = fixtureRun('run-app-down');
+  rmSync(join(dir, 'findings'), { recursive: true, force: true });
+  mkdirSync(join(dir, 'findings'));
+  writeFileSync(join(dir, 'findings', 'c001.json'), '[{"severity":"High"},{"severity":"critical"},{"severity":"LOW"}]');
+  writeFileSync(join(dir, 'findings', 'c002.json'), '[{,');
+  const d = loadRun(dir);
+  assert.deepEqual(d.findings.map((f) => f.severity), ['high', 'high', 'low']);
+  assert.equal(d.findingsFiles, 1);
+  assert.equal(verdict(d), 'fail');
+});
+
+test('a case that failed in one browser stays failed when another passed', () => {
+  const dir = fixtureRun('run-full');
+  const spec = (status) => ({ title: 'same', file: 'a.spec.ts', tests: [{ status, results: [] }] });
+  writeFileSync(join(dir, 'pw', 'results.json'), JSON.stringify({ suites: [{ specs: [spec('unexpected'), spec('expected')] }] }));
+  writeFileSync(join(dir, 'cases.json'), JSON.stringify([{ id: 'X', title: 'Same', type: 'auto', testTitle: 'same', spec: 'specs/x/a.spec.ts' }]));
+  writeReport(dir);
+  assert.match(page(dir, 'cases'), /Same<\/span> <span class="st st-fail">/);
+});
 
 test('verdict is incomplete when checks never ran', () => {
   assert.equal(verdict(base({ checks: null })), 'incomplete');
@@ -471,4 +507,21 @@ test('unset sides are reported as not configured, never as not reachable', () =>
   rmSync(join(noFe, 'pw'), { recursive: true, force: true });
   writeReport(noFe);
   assert.match(page(noFe, 'tests'), /no frontend configured/);
+});
+
+test('skipped checks and unreadable council results are not a pass', () => {
+  assert.equal(verdict(base({ checks: { steps: [{ name: 'lint', status: 'skipped' }] } })), 'incomplete');
+  for (const council of [null, [], { findings: 'none' }]) {
+    assert.equal(verdict(base({ run: { flags: ['--council'] }, council })), 'incomplete', JSON.stringify(council));
+  }
+  assert.equal(verdict(base({ run: { flags: ['--council'] }, council: { findings: [] } })), 'pass');
+});
+
+test('council and review severities are read the same way', () => {
+  for (const s of ['P0', 'p1 ', 'P1 - blocker', 'P0/P1', 'High', 'Critical']) {
+    assert.equal(verdict(base({ council: { findings: [{ severity: s }] } })), 'fail', s);
+  }
+  for (const s of ['P2', 'P3', 'minor', 'Moderate', ' Low ']) {
+    assert.equal(verdict(base({ council: { findings: [{ severity: s }] } })), 'pass', s);
+  }
 });

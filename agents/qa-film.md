@@ -54,7 +54,7 @@ If the steps say "browser A" and "browser B", use two sessions, `<session>-a` an
 - After `record stop`, check the video exists (`mark ... done` refuses when it does not). If it is missing, redo the case once; the recording must be at exactly `<runDir>/<item.video>`. Use `agent-browser` directly, never a wrapper script that records somewhere else.
 - Only do what the steps say, on the org and forecast the case names. No other saves, deletes or settings changes.
 - Never type, read or print passwords, tokens or `.env*` files. The login is already in `.state.json` (and restored by `film.mjs session`). If the app shows a login page, stop the case with status "failed" and the note "the saved login expired".
-- Captions use the case's own words, kept short. Keep backticks out; write values in plain quotes.
+- Captions use the case's own words, kept short. Keep backticks out; write values in plain quotes. Captions and notes sit inside double quotes, so write a dollar sign as `\$` (PowerShell: a backtick before the `$`), or `$50` turns into `0`.
 - Never edit cases.json, specs or app code. Record status only with `mark`, never by writing JSON yourself.
 
 ## Reply

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg, isLocalUrl } from '../lib/util.mjs';
+import { loadConfig, resolveProject, esc, runCmd, toPosix, stripRepoPrefix, buildSpawnSpec, resolveBin, quoteCmdArg, isLocalUrl, sharedServer } from '../lib/util.mjs';
 
 const FIXTURE_PROJECTS = fileURLToPath(new URL('./fixtures/projects', import.meta.url));
 
@@ -46,7 +46,7 @@ test('loadConfig safely expands env vars with quotes, backslashes, and newlines'
   const appRoot = join(dir, 'app');
   mkdirSync(join(dir, 'proj'), { recursive: true });
   mkdirSync(join(appRoot, 'e2e'), { recursive: true });
-  writeFileSync(join(appRoot, 'e2e', '.env.e2e'), 'SPECIAL_VAL="a\\"b\\\\c"\n');
+  writeFileSync(join(appRoot, 'e2e', '.env.e2e'), 'SPECIAL_VAL=\'a\\"b\\\\c\'\n');
   writeFileSync(join(dir, 'proj', 'qa.config.json'), JSON.stringify({
     name: 'proj',
     root: appRoot,
@@ -204,4 +204,33 @@ test('resolveBin prefers name.cmd over npm\'s extensionless shell shim on Window
 test('isLocalUrl is true only for this machine', () => {
   for (const u of ['http://127.0.0.1:8000/api', 'http://localhost:4200', 'http://[::1]:3000', 'http://app.localhost']) assert.equal(isLocalUrl(u), true, u);
   for (const u of ['https://shared-dev.example.com/api/', 'http://10.0.0.5', 'not a url', '']) assert.equal(isLocalUrl(u), false, u);
+});
+
+test('resolveProject picks the deepest project and names a broken config', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { resolveProject } = await import('../lib/util.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-res-'));
+  const root = path.join(dir, 'mono');
+  const add = (name, text) => { fs.mkdirSync(path.join(dir, 'projects', name), { recursive: true }); fs.writeFileSync(path.join(dir, 'projects', name, 'qa.config.json'), text); };
+  const cfg = (r) => JSON.stringify({ name: 'x', root: r, rulesFiles: [], repos: {}, app: { frontendUrl: 'http://127.0.0.1:1' }, e2e: { dir: r, envFile: '.env' }, checks: [], load: {}, features: {} });
+  const before = process.env.QA_PROJECTS_DIR;
+  process.env.QA_PROJECTS_DIR = path.join(dir, 'projects');
+  try {
+    assert.throws(() => resolveProject(root), /^Error: No qa project/);
+    add('aaa', cfg(root));
+    add('app', cfg(path.join(root, 'app')));
+    add('bad', '{,}');
+    assert.equal(resolveProject(path.join(root, 'app')), 'app');
+    assert.throws(() => resolveProject(path.join(dir, 'other')), /^Error: Broken qa\.config\.json.*bad:/);
+  } finally {
+    if (before === undefined) delete process.env.QA_PROJECTS_DIR; else process.env.QA_PROJECTS_DIR = before;
+  }
+});
+
+test('an export line in the env file still trips the shared-server guard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-env-'));
+  writeFileSync(join(dir, '.env.e2e'), 'export E2E_BASE_URL=https://stage.example.com # stage\n');
+  assert.equal(sharedServer({ app: { frontendUrl: 'http://localhost:4200' }, e2e: { dir, envFile: '.env.e2e' } }), true);
 });

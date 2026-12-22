@@ -194,3 +194,20 @@ test('playwrightCli runs cli.js directly when node_modules/.bin is missing', asy
   writeFileSync(join(e2e, 'node_modules/.bin/playwright'), '');
   assert.deepEqual(playwrightCli(e2e, 'npx playwright'), ['npx', 'playwright']);
 });
+
+test('a repo missing at start gets no baseline, not an empty one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qa-gone-'));
+  const gone = join(dir, 'gone');
+  mkdirSync(join(dir, 'projects', 'gone'), { recursive: true });
+  writeFileSync(join(dir, 'projects', 'gone', 'qa.config.json'), JSON.stringify({
+    name: 'gone', root: gone, rulesFiles: [], repos: { app: { path: gone } }, app: { frontendUrl: 'http://localhost:4200' },
+    e2e: { dir: join(gone, 'e2e'), envFile: '.env.e2e' }, checks: [], load: {}, features: { billing: {} },
+  }));
+  process.env.QA_PROJECTS_DIR = join(dir, 'projects');
+  try {
+    const r = await startRun(gone, ['billing'], { runsRoot: join(dir, 'runs'), knowledgeDir: join(dir, 'kn') });
+    assert.deepEqual(readJson(join(r.runDir, 'run.json')).baselineUntracked, { app: null });
+  } finally {
+    delete process.env.QA_PROJECTS_DIR;
+  }
+});

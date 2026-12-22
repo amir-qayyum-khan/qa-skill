@@ -9,7 +9,7 @@ Safely inspect, archive (`bundle`), keep (`keep`), or delete (`clean`) ONLY the 
 
 ## Hard Safety Rules
 
-- **Always preview first:** Run `list` or dry-run `clean` (no `--apply`) and show the user the full table of files and statuses (`cleanable`, `modified-by-user`, `tracked-in-git`, `kept`, and `modified-tracked`).
+- **Always preview first:** Run `list` or dry-run `clean` (no `--apply`) and show the user the full table of files and statuses (`cleanable`, `modified-by-user`, `tracked-in-git`, `kept`, `modified-tracked` and `new-catalog`; catalog files are never deleted).
 - **Explicit confirmation required:** NEVER run `clean --apply` or `--force-modified` until the user explicitly confirms in chat.
 - **Never delete protected/config files:** Even if the user asks to clean up everything, only use `files.mjs`, which enforces the protected denylist and git-untracked checks.
 

@@ -2,10 +2,8 @@
 // Usage: node coverage.mjs <runDir>   writes coverage.json
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { loadConfig, runCmd, readJson, writeJson, isMain, stripRepoPrefix, toPosix } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, stripRepoPrefix, toPosix, TEST_FILE } from '../lib/util.mjs';
 
-// Spec and test files are not what we measure; their own coverage is always ~100%.
-const TEST_FILE = /\.spec\.ts$|(^|\/)tests?\/|(^|\/)test_[^/]*\.py$/;
 const CODE_LANGS = ['ts', 'py'];
 
 /**

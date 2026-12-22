@@ -11,7 +11,7 @@
 | Decision | Consequence |
 |---|---|
 | Whole feature every run | Scope = every file/method the feature map lists (frontend + backend). Big files are split by method using the graph's line ranges, never sent whole; chunks ≤ ~20k tokens each, reviewed by Opus one at a time with only the domain rules + chunk in context. Token estimate (`chars/4`) is printed before the review starts. |
-| Symlinked skills/agents in `~/.claude` | `install.sh` symlinks `skill/` and `agents/qa-*.md`; repo edits are live without reinstall. |
+| Symlinked skills/agents in `~/.claude` | `install.mjs` links `skill/` and `agents/qa-*.md`; repo edits are live without reinstall. |
 | Failure healing via `error-context.md` | Playwright writes `error-context.md` (page snapshot + error) for each failure; healing reads that file without driving a live browser. |
 | Exact token accounting from transcripts | Transcripts (`~/.claude/projects/<proj>/<session>.jsonl` and `<session>/subagents/*.jsonl`) record model + usage per message. Headroom `/stats` adds global compression savings if running. |
 | Graphify query + AST refresh | Scout uses `graphify query --budget 1500`; `graphify --update` runs when the graph is older than the repo's last commit (AST-only, no LLM cost). |
@@ -43,7 +43,7 @@ qa-agent/
     qa.config.json      repo paths, commands, URLs, load limits
     knowledge/<feature>.md   what the agent learned (shared via git)
   runs/<project>/<feature>/<date>/   run output + report (gitignored)
-  install.sh            symlinks skill/ and agents/ into ~/.claude
+  install.mjs           links skill/ and agents/ into ~/.claude
   docs/                 design docs
 ```
 - One repo serves every project; a new project = a new `projects/<name>/qa.config.json`.

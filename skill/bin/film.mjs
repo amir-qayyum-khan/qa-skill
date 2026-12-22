@@ -12,8 +12,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { latestRunDir } from './files.mjs';
-import { playwrightCli } from './preflight.mjs';
-import { loadConfig, runCmd, readJson, writeJson, isMain, isLocalUrl, buildSpawnSpec, resolveBin } from '../lib/util.mjs';
+import { loginE2e } from './preflight.mjs';
+import { loadConfig, readJson, writeJson, isMain, buildSpawnSpec, resolveBin, e2eBaseUrl, sharedServer } from '../lib/util.mjs';
 
 function runSyncCross(cmd, opts = {}) {
   const spec = buildSpawnSpec(cmd, { env: opts.env ?? process.env });
@@ -54,9 +54,8 @@ export function planFilm(cases, cfg) {
     const safe = String(c.id).replace(/[^\w.-]+/g, '-');
     return { id: c.id, title: c.title, session: `film-${safe}`, video: `videos/${safe}.mp4` };
   });
-  // On a shared server (any non-local app or API URL) the film must not save, book, send or delete anything,
-  // unless the developer marked it a test environment (`app.testEnv: true`).
-  const shared = cfg.app?.testEnv !== true && [cfg.app?.frontendUrl, cfg.app?.backendUrl].some((u) => u && !isLocalUrl(u));
+  // On a shared server the film must not save, book, send or delete anything.
+  const shared = sharedServer(cfg);
   return { width, height, mode: cfg.film?.video === false ? 'images' : 'video', shared, items };
 }
 
@@ -84,6 +83,25 @@ export function freshState(state, now) {
   const out = structuredClone(state);
   for (const o of out.origins ?? []) for (const x of o.localStorage ?? []) if (x.name === 'lastActivity') x.value = String(now);
   return out;
+}
+
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * The URL to film. The configured one wins (the first saved origin can be a separate sign-in site), except when
+ * the login was saved under another name for this machine (localhost vs 127.0.0.1): the browser would open logged out.
+ * @param {string} configured e2eBaseUrl(cfg), may be ""
+ * @param {string[]} saved origins the login was saved for
+ * @returns {string}
+ */
+export function appUrl(configured, saved) {
+  if (!configured) return saved[0] || 'http://localhost:3000';
+  if (!URL.canParse(configured)) return configured;
+  const want = new URL(configured);
+  if (!LOOPBACK.includes(want.hostname) || saved.includes(want.origin)) return configured;
+  const twin = saved.filter((o) => URL.canParse(o)).map((o) => new URL(o))
+    .find((u) => LOOPBACK.includes(u.hostname) && u.protocol === want.protocol && u.port === want.port);
+  return twin ? twin.origin : configured;
 }
 
 /** {width, height, duration} of a video, or null when ffprobe cannot read it. */
@@ -192,13 +210,12 @@ export function collectFilm(runDir, { env = process.env } = {}) {
  * @returns {Promise<string>} the app's base URL
  */
 export async function refreshLogin(runDir, cfg = loadConfig(readJson(join(runDir, 'run.json')).project)) {
-  // A grep that matches nothing still runs globalSetup, which writes a new storageState.
-  const r = await runCmd([...playwrightCli(cfg.e2e.dir, cfg.e2e.cli), 'test', '--grep', 'qa-film-refresh-login', '--pass-with-no-tests'], { cwd: cfg.e2e.dir, timeoutMs: 180000 });
-  if (r.code !== 0) throw new Error(`login refresh failed: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
+  await loginE2e(cfg);
   const state = JSON.parse(readFileSync(join(cfg.e2e.dir, cfg.e2e.storageState), 'utf8'));
   mkdirSync(join(runDir, 'videos'), { recursive: true });
   writeFileSync(join(runDir, 'videos', '.state.json'), JSON.stringify(freshState(state, Date.now())), { mode: 0o600 });
-  return state.origins?.[0]?.origin ?? cfg.app?.frontendUrl ?? 'http://localhost:3000';
+  const session = readJson(join(cfg.e2e.dir, dirname(cfg.e2e.storageState), 'sessionStorage.json'), {});
+  return appUrl(e2eBaseUrl(cfg), [...(state.origins ?? []).map((o) => o.origin), ...Object.keys(session ?? {})]);
 }
 
 /**
@@ -217,6 +234,7 @@ export async function prepareFilm(runDir, { all = false, ids } = {}) {
   for (const it of plan.items) if (good.has(it.id) || (ids && !ids.includes(it.id))) it.skip = true;
   if (plan.items.every((i) => i.skip)) return { plan, baseUrl: '' };
   const baseUrl = await refreshLogin(runDir, cfg);
+  plan.shared = sharedServer(cfg, baseUrl);
   writeJson(join(runDir, 'videos', 'plan.json'), { ...plan, baseUrl });
   return { plan, baseUrl };
 }
@@ -226,7 +244,7 @@ if (isMain(import.meta.url)) {
   try {
     const a = a0 === 'latest' ? latestRunDir(process.cwd()) : a0;
     if (a === 'caption') {
-      const r = runSyncCross(['agent-browser', '--session', b, 'eval', captionJs(rest.join(' '))], { encoding: 'utf8' });
+      const r = runSyncCross(['agent-browser', '--session', b, 'eval', captionJs(rest.join(' ').replaceAll('\\n', '\n'))], { encoding: 'utf8' });
       console.log(r.status === 0 ? 'caption ok' : `caption error: ${(r.stderr || r.stdout).trim()}`);
       process.exitCode = r.status === 0 ? 0 : 1;
     } else if (a === 'session') {

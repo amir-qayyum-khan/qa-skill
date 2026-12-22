@@ -4,10 +4,22 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { captionJs, planFilm, freshState, collectFilm, markFilm, sessionJs } from '../bin/film.mjs';
+import { captionJs, planFilm, freshState, collectFilm, markFilm, sessionJs, appUrl } from '../bin/film.mjs';
 import { readJson } from '../lib/util.mjs';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+
+test('a local config is still shared when the login opens another server', () => {
+  const before = process.env.E2E_BASE_URL;
+  process.env.E2E_BASE_URL = 'https://dev.shared.example.com';
+  try {
+    const cfg = { app: { frontendUrl: 'http://localhost:4200' } };
+    assert.equal(planFilm([], cfg).shared, true);
+    assert.equal(planFilm([], { app: { ...cfg.app, testEnv: true } }).shared, false);
+  } finally {
+    if (before === undefined) delete process.env.E2E_BASE_URL; else process.env.E2E_BASE_URL = before;
+  }
+});
 
 test('the caption script is valid JavaScript for any step text', () => {
   for (const t of ['Click "Done"', "it's `x`\nnext", '</script><b>', '']) {
@@ -189,4 +201,12 @@ test('planFilm: app.testEnv turns the shared-server guard off, and useImages fli
   writeFileSync(join(dir, 'videos', 'plan.json'), JSON.stringify({ mode: 'video', items: [] }));
   assert.equal(useImages(dir).mode, 'images');
   assert.equal(readJson(join(dir, 'videos', 'plan.json')).mode, 'images');
+});
+
+test('film opens the loopback name the login was saved under', () => {
+  assert.equal(appUrl('http://127.0.0.1:4200', ['http://localhost:4200']), 'http://localhost:4200');
+  assert.equal(appUrl('http://localhost:4200', ['https://sso.example.com', 'http://localhost:4200']), 'http://localhost:4200');
+  assert.equal(appUrl('http://127.0.0.1:4200', ['http://localhost:9000']), 'http://127.0.0.1:4200');
+  assert.equal(appUrl('https://app.example.com', ['https://sso.example.com']), 'https://app.example.com');
+  assert.equal(appUrl('', ['http://localhost:1']), 'http://localhost:1');
 });

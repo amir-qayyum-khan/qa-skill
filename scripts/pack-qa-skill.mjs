@@ -26,7 +26,7 @@ function fix(dir) {
 rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 const skip = (src) => !/[\\/]skill[\\/]test$/.test(src) && !/\.(png|jpe?g|gif|webp|pdf)$/i.test(src);
-for (const item of ['install.mjs', 'install.sh', 'LICENSE', 'README.md', 'agents', 'skill', 'skills', 'scripts/init-project.mjs', 'scripts/setup-prereqs.mjs']) {
+for (const item of ['install.mjs', 'LICENSE', 'README.md', 'agents', 'skill', 'skills', 'scripts/init-project.mjs', 'scripts/setup-prereqs.mjs']) {
   cpSync(join(ROOT, item), join(STAGE, item), { recursive: true, filter: skip });
 }
 cpSync(join(ROOT, 'packages', 'qa-skill', 'SKILL.md'), join(STAGE, 'SKILL.md'));

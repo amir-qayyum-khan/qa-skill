@@ -35,7 +35,7 @@ test('runPlaywright runs the feature specs with the video config, then deletes i
   const r = await runPlaywright(runDir, cfg, 'heading');
   const seen = JSON.parse(readFileSync(join(e2e, 'seen.json'), 'utf8'));
   assert.equal(seen.configExisted, true);
-  assert.equal(seen.args[1], 'specs/headings');
+  assert.equal(seen.args[1], 'specs/headings/');
   assert.ok(seen.args.includes(`--output=${join(runDir, 'pw', 'artifacts')}`));
   assert.equal(seen.json, join(runDir, 'pw', 'results.json'));
   assert.deepEqual(readdirSync(e2e).filter((f) => f.includes('qa-video')), []);
@@ -57,6 +57,17 @@ test('a relative run folder still gets the results, not the e2e folder', async (
   const seen = JSON.parse(readFileSync(join(e2e, 'seen.json'), 'utf8'));
   assert.equal(seen.json, join(runDir, 'pw', 'results.json'));
   assert.ok(seen.args.includes(`--output=${join(runDir, 'pw', 'artifacts')}`));
+});
+
+test('a shared server needs a yes, and old results never survive a crashed run', async () => {
+  const { e2e, runDir, cfg } = fakeProject(1);
+  const shared = { ...cfg, app: { frontendUrl: 'https://dev.example.com' } };
+  await assert.rejects(runPlaywright(runDir, shared, 'heading'), /shared server/);
+  assert.equal(existsSync(join(e2e, 'seen.json')), false);
+  mkdirSync(join(runDir, 'pw'), { recursive: true });
+  writeFileSync(join(runDir, 'pw', 'results.json'), '{}');
+  await runPlaywright(runDir, shared, 'heading', { yes: true });
+  assert.equal(existsSync(join(runDir, 'pw', 'results.json')), false);
 });
 
 test('the video config overrides video on every entry in base.projects while preserving project use options', async () => {

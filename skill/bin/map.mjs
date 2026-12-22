@@ -1,10 +1,15 @@
 // Step 2b: check the scout's feature map against the disk, add file sizes, authors and per-repo heads.
 // Usage: node map.mjs <runDir>   reads map.raw.json, writes map.json
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve, sep } from 'node:path';
-import { loadConfig, runCmd, readJson, writeJson, isMain } from '../lib/util.mjs';
+import { loadConfig, runCmd, readJson, writeJson, isMain, toPosix, TEST_FILE } from '../lib/util.mjs';
 
 const LANGS = { '.ts': 'ts', '.tsx': 'ts', '.js': 'js', '.jsx': 'js', '.mjs': 'js', '.cjs': 'js', '.html': 'html', '.py': 'py' };
+// Source the review cannot read. They are mapped as "unsupported" so the report can say so.
+const UNSUPPORTED = new Set(['.vue', '.svelte', '.astro', '.go', '.java', '.kt', '.rb', '.php', '.cs', '.rs', '.swift', '.c', '.cc', '.cpp', '.h', '.scala', '.dart']);
+const langOf = (path) => LANGS[extname(path)] ?? (UNSUPPORTED.has(extname(path)) ? 'unsupported' : 'other');
+// Left out when a whole folder is listed: tests, migrations, dependencies and the Karma files /qa writes.
+const NOT_SOURCE = /(^|\/)(migrations|node_modules)\/|(^|\/)test-qa-[^/]+\.ts$|\.(spec|test)\.[jt]sx?$/;
 
 /**
  * Keep only map files that exist inside a configured repo. The scout is an LLM, so its paths are untrusted.
@@ -29,7 +34,7 @@ export function validateMap(raw, config) {
     seen.add(`${f.repo}:${path}`);
     // Optional method list: big shared files are reviewed only at the feature's methods.
     const symbols = Array.isArray(f.symbols) ? f.symbols.filter((s) => typeof s === 'string') : [];
-    files.push({ repo: f.repo, path, lang: LANGS[extname(path)] ?? 'other', bytes: st.size, ...(symbols.length ? { symbols } : {}) });
+    files.push({ repo: f.repo, path, lang: langOf(path), bytes: st.size, ...(symbols.length ? { symbols } : {}) });
   }
   return { files, rejected, unitTests: validateUnitTests(raw.unitTests, config, rejected) };
 }
@@ -73,14 +78,52 @@ async function lastCommit(repoPath, paths) {
 }
 
 /**
- * Is a cached feature map still valid? It is when no new commit has touched its files in any repo.
+ * Every source file under a feature's `paths`, as git sees it. The script lists them, not the scout,
+ * so a folder feature never silently misses a file.
+ * @param {string[]} paths files or folders, absolute or relative to config.root
+ * @param {{root?:string, repos:Record<string,{path:string}>, e2e?:{dir?:string}}} config
+ * @returns {Promise<{repo:string, path:string}[]>}
+ */
+export async function filesUnder(paths, config) {
+  const inside = (abs, dir) => abs === dir || abs.startsWith(dir + sep);
+  const e2e = config.e2e?.dir ? resolve(config.e2e.dir) : null;
+  const out = new Map();
+  for (const p of paths ?? []) {
+    const abs = resolve(config.root ?? '.', p);
+    const repos = Object.entries(config.repos).map(([name, r]) => [name, resolve(r.path)]);
+    // The deepest repo holding the path; a folder above the repos covers each repo inside it.
+    const holder = repos.filter(([, root]) => inside(abs, root)).sort((a, b) => b[1].length - a[1].length)[0];
+    for (const [repo, root] of holder ? [holder] : repos.filter(([, root]) => inside(root, abs))) {
+      const r = await runCmd(['git', '-C', root, 'ls-files', '-co', '--exclude-standard', '-z', '--', holder ? relative(root, abs) || '.' : '.'], { timeoutMs: 60000 });
+      if (r.code !== 0) throw new Error(`git cannot list ${root}: ${r.stderr.trim()}`);
+      for (const path of r.stdout.split('\0').filter(Boolean)) {
+        const file = join(root, path);
+        if (langOf(path) === 'other' || TEST_FILE.test(path) || NOT_SOURCE.test(path) || (e2e && inside(file, e2e)) || !existsSync(file)) continue;
+        out.set(`${repo}:${path}`, { repo, path });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * Is a cached feature map still valid? It is when no new commit has touched its files in any repo, and a
+ * folder feature still holds exactly the same files.
  * @param {string} knowledgeMapPath cached map.json (from knowledge/<feature>.map.json)
  * @param {{repos:Record<string,{path:string}>}} config
+ * @param {string} [feature] config key, to compare a folder feature's files
  * @returns {Promise<boolean>}
  */
-export async function isMapFresh(knowledgeMapPath, config) {
+export async function isMapFresh(knowledgeMapPath, config, feature) {
   const cached = readJson(knowledgeMapPath, null);
   if (!cached?.heads || !cached.files?.length) return false;
+  const paths = config.features?.[feature]?.paths;
+  if (paths?.length) {
+    const keys = (files) => files.map((f) => `${f.repo}:${toPosix(f.path)}`).sort().join('\n');
+    // A listing git cannot produce means "rescan", not "abort the start"; buildMap then reports the error.
+    const now = await filesUnder(paths, config).catch(() => null);
+    if (!now || keys(now) !== keys(cached.files)) return false;
+  }
   for (const [repo, sha] of Object.entries(cached.heads)) {
     if (!config.repos[repo]) return false;
     const paths = cached.files.filter((f) => f.repo === repo).map((f) => f.path);
@@ -114,7 +157,10 @@ export async function buildMap(runDir) {
   const run = readJson(join(runDir, 'run.json'));
   const cfg = loadConfig(run.project);
   const raw = readJson(join(runDir, 'map.raw.json'));
-  const { files, rejected, unitTests } = validateMap(raw, cfg);
+  // When the feature is a folder or file list, that list decides the files; the scout still supplies the rest.
+  // An empty listing stays empty: falling back to the scout's files would review code outside the feature.
+  const paths = cfg.features[run.feature]?.paths;
+  const { files, rejected, unitTests } = validateMap(paths?.length ? { ...raw, files: await filesUnder(paths, cfg) } : raw, cfg);
   const heads = {};
   for (const repo of new Set(files.map((f) => f.repo))) {
     heads[repo] = await lastCommit(cfg.repos[repo].path, files.filter((f) => f.repo === repo).map((f) => f.path));
