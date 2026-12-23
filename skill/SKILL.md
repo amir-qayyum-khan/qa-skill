@@ -22,12 +22,13 @@ Script root `$Q` depends on your host (all point to the same `skill/bin` folder)
 - **Claude Code:** `~/.claude/skills/qa/bin` (PowerShell: `$env:USERPROFILE\.claude\skills\qa\bin`)
 - **Cursor:** `~/.cursor/skills/qa/bin` (PowerShell: `$env:USERPROFILE\.cursor\skills\qa\bin`)
 - **Antigravity:** `~/.gemini/config/skills/qa/bin` (PowerShell: `$env:USERPROFILE\.gemini\config\skills\qa\bin`)
+- **Grok:** `~/.grok/skills/qa/bin` (PowerShell: `$env:USERPROFILE\.grok\skills\qa\bin`)
 - Step 1 (`start.mjs`) also prints `qaRoot=...`, so `<qaRoot>/skill/bin` and `<qaRoot>/agents/<name>.md` always work on any host.
 
-## Subagent dispatch (Claude Code, Cursor, Antigravity)
-- **Claude Code / Cursor:** dispatch the named subagent (`qa-scout`, `qa-cases`, `qa-film`, `qa-review`, `qa-plain`, `qa-unit`).
-- **Antigravity** (or any host without pre-registered agent names): read `<qaRoot>/agents/<name>.md` and pass its full instructions to a general subagent along with `qaRoot` and the step inputs.
-  - Antigravity model tier mapping: `qa-scout` → `flash_lite`, `qa-cases`/`qa-unit`/`qa-plain`/`qa-film` → `flash`, `qa-review` → `pro` (or `inherit`).
+## Subagent dispatch (Claude Code, Cursor, Antigravity, Grok)
+- **Claude Code:** dispatch the named subagent and always set `model`: `qa-scout` → `haiku`, `qa-cases`/`qa-unit`/`qa-plain`/`qa-film` → `sonnet`, `qa-review` → `opus`.
+- **Cursor:** dispatch the named subagent. Never set a model: it runs on the model the user selected.
+- **Antigravity / Grok** (or any host without pre-registered agent names): read `<qaRoot>/agents/<name>.md` and pass its full instructions to a general subagent along with `qaRoot` and the step inputs. Never set or pin a model: it runs on the model the user selected.
 
 ## `--only`
 Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `quality` → step 4 checks; `tests` → step 4 cases + step 5 Playwright; `load` → step 5 load; `manual` → step 4 cases + step 5 Film; `review` → step 6.

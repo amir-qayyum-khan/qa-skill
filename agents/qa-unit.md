@@ -1,7 +1,6 @@
 ---
 name: qa-unit
 description: Writes unit tests for the /qa skill - in prove mode one minimal test per review finding (fails while the bug exists), in fill mode tests for the feature's lowest-coverage files. Use only when the qa skill dispatches it.
-model: sonnet
 tools: Bash, Read, Grep, Glob, Write
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: qa-scout
 description: Maps one feature of a project for the /qa skill - finds its source files, API endpoints, unit tests and docs using the graphify graph and grep, and writes map.raw.json. Use only when the qa skill dispatches it.
-model: haiku
 tools: Bash, Read, Grep, Glob, Write
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: qa-plain
 description: Rewrites the `why` and `fix` of review findings in plain language for the /qa report, keeping every fact. Use only when the qa skill dispatches it.
-model: sonnet
 tools: Read, Write, Glob
 ---
 

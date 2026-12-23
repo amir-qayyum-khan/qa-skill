@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 
-export const SUPPORTED_CLIENTS = ['claude', 'cursor', 'antigravity'];
+export const SUPPORTED_CLIENTS = ['claude', 'cursor', 'antigravity', 'grok'];
 
 function clientDirs(homeDir) {
   return {
     claude: { skillsDir: join(homeDir, '.claude', 'skills'), agentsDir: join(homeDir, '.claude', 'agents') },
     cursor: { skillsDir: join(homeDir, '.cursor', 'skills'), agentsDir: join(homeDir, '.cursor', 'agents') },
     antigravity: { skillsDir: join(homeDir, '.gemini', 'config', 'skills'), agentsDir: null },
+    // No agents: ours name Claude tools, so Grok runs them through a general subagent.
+    grok: { skillsDir: join(homeDir, '.grok', 'skills'), agentsDir: null },
   };
 }
 
@@ -27,7 +29,7 @@ function removeExisting(dest) {
 }
 
 /**
- * Link (or copy on Windows without symlink privileges) the qa skill and agents into Claude Code, Cursor, and Antigravity.
+ * Link (or copy on Windows without symlink privileges) the qa skill and agents into Claude Code, Cursor, Antigravity, and Grok.
  */
 export function installQa({
   repoRoot = REPO_ROOT,

@@ -63,14 +63,14 @@ test('installQa uses directory junction on win32 and falls back to copy on EPERM
   assert.equal(readFileSync(join(home, '.claude', 'agents', 'qa-review.md'), 'utf8'), '# review\n');
 });
 
-test('installQa installs into Claude, Cursor, and Antigravity by default', () => {
-  assert.deepEqual(SUPPORTED_CLIENTS, ['claude', 'cursor', 'antigravity']);
+test('installQa installs into Claude, Cursor, Antigravity, and Grok by default', () => {
+  assert.deepEqual(SUPPORTED_CLIENTS, ['claude', 'cursor', 'antigravity', 'grok']);
   const repo = makeFixtureRepo();
   const home = mkdtempSync(join(tmpdir(), 'qa-inst-all-'));
 
   const res = installQa({ repoRoot: repo, homeDir: home, platform: 'linux' });
 
-  assert.deepEqual(res.results.map((r) => r.client), ['claude', 'cursor', 'antigravity']);
+  assert.deepEqual(res.results.map((r) => r.client), ['claude', 'cursor', 'antigravity', 'grok']);
   assert.equal(readlinkSync(join(home, '.claude', 'skills', 'qa')), join(repo, 'skill'));
   assert.equal(readlinkSync(join(home, '.claude', 'skills', 'qa-init')), join(repo, 'skills', 'qa-init'));
   assert.equal(readlinkSync(join(home, '.claude', 'skills', 'qa-files')), join(repo, 'skills', 'qa-files'));
@@ -82,6 +82,8 @@ test('installQa installs into Claude, Cursor, and Antigravity by default', () =>
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa')), join(repo, 'skill'));
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa-init')), join(repo, 'skills', 'qa-init'));
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa-files')), join(repo, 'skills', 'qa-files'));
+  assert.equal(readlinkSync(join(home, '.grok', 'skills', 'qa')), join(repo, 'skill'));
+  assert.equal(existsSync(join(home, '.grok', 'agents')), false);
 });
 
 test('installQa refuses to delete a real skill folder and changes nothing', () => {

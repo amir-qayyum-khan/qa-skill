@@ -5,7 +5,7 @@
 Intro video: https://youtu.be/_MHtawuTyDw
 Website: https://site.swiftwf.com/
 
-`qa-skill` runs QA on one feature of your app, on demand. It works inside **Claude Code**, **Cursor** and **Antigravity**. You type:
+`qa-skill` runs QA on one feature of your app, on demand. It works inside **Claude Code**, **Cursor**, **Antigravity** and **Grok**. You type:
 
 ```text
 /qa <feature> [--cases <path|sheet-url|paste>] [--only quality,tests,load,manual,review]
@@ -51,13 +51,13 @@ cd qa-skill
 node install.mjs
 ```
 
-- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, and **`qa-files`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), and **Antigravity** (`~/.gemini/config/skills/`).
-- To link only specific IDEs: `node install.mjs --clients claude,cursor,antigravity`.
+- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, and **`qa-files`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), **Antigravity** (`~/.gemini/config/skills/`), and **Grok** (`~/.grok/skills/`, skills only).
+- To link only specific IDEs: `node install.mjs --clients claude,cursor,antigravity,grok`.
 - To install the skills **and** scaffold a project folder at the same time:
   ```bash
   node install.mjs --project /path/to/your-app
   ```
-- **Restart Claude Code / Cursor / Antigravity** once so it picks up the skills and agents.
+- **Restart Claude Code / Cursor / Antigravity / Grok** once so it picks up the skills and agents.
 - On Linux/macOS (and Windows with Developer Mode), edits in this repo apply live via symlinks/junctions; otherwise re-run `node install.mjs` after `git pull`.
 
 ### Step 2 — Check & install video prerequisites
@@ -75,7 +75,7 @@ Restart your IDE or terminal after installing so `PATH` picks up the new tools.
 
 > This step also installs `@playwright/test` and Chromium into `e2e/`. It gets its own `package.json`, and your app's `package.json` is never touched. The install can take a few minutes; pass `--no-install` to skip it.
 
-From your project root inside Claude Code, Cursor, or Antigravity, run:
+From your project root inside Claude Code, Cursor, Antigravity, or Grok, run:
 
 ```text
 /qa-init
@@ -235,7 +235,7 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 - **Operating systems:** **Linux, macOS, and Windows 11** (zero `bash`/`tar` dependencies).
   - *macOS / Windows Docker Desktop:* local k6 load tests automatically map `127.0.0.1` / `localhost` to `host.docker.internal`.
   - *macOS / Windows Karma:* set `CHROME_BIN` in `qa.config.json` to your local Chrome path (e.g. `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` on macOS, or `C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe` on Windows).
-- **Core:** Claude Code, Cursor, or Antigravity; **Node.js 24+**; **`git`**.
+- **Core:** Claude Code, Cursor, Antigravity, or Grok; **Node.js 24+**; **`git`**.
 - **Video recording prerequisites** (auto-installable via `node scripts/setup-prereqs.mjs --install`):
   - **All platforms (`agent-browser`):**
     ```bash
@@ -311,15 +311,15 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 
 ## Cost
 
-| Step | Who | Claude Code | Cursor | Antigravity |
-|---|---|---|---|---|
-| Map | `qa-scout` | Haiku | `haiku` (or active model) | `flash_lite` |
-| Lint, security, unit runs, Playwright, load, chunking, report | scripts | 0 model tokens | 0 model tokens | 0 model tokens |
-| Test cases, specs, spec healing | `qa-cases` | Sonnet | `sonnet` (or active model) | `flash` |
-| Unit tests (proof, new tests) | `qa-unit` | Sonnet | `sonnet` (or active model) | `flash` |
-| Code review (≤ 20k tokens/chunk) | `qa-review` | Opus | `opus` (or active model) | `pro` (or `inherit`) |
-| Plain-language rewrite | `qa-plain` | Sonnet | `sonnet` (or active model) | `flash` |
-| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Sonnet | `sonnet` (or active model) | `flash` |
+| Step | Who | Claude Code | Cursor, Antigravity, Grok |
+|---|---|---|---|
+| Map | `qa-scout` | Haiku | your selected model |
+| Lint, security, unit runs, Playwright, load, chunking, report | scripts | 0 model tokens | 0 model tokens |
+| Test cases, specs, spec healing | `qa-cases` | Sonnet | your selected model |
+| Unit tests (proof, new tests) | `qa-unit` | Sonnet | your selected model |
+| Code review (≤ 20k tokens/chunk) | `qa-review` | Opus | your selected model |
+| Plain-language rewrite | `qa-plain` | Sonnet | your selected model |
+| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Sonnet | your selected model |
 
 **Token tracking (`cost.mjs`):**
 - **Claude Code:** Reads `~/.claude/projects/*.jsonl` and prints exact tokens per model in the chat summary (never embedded in the HTML report).

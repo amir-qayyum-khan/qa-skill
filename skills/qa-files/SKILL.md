@@ -15,7 +15,7 @@ Safely inspect, archive (`bundle`), keep (`keep`), or delete (`clean`) ONLY the 
 
 ## Commands
 
-Resolve `$Q` to `<qaRoot>/skill/bin` (from `~/.claude/skills/qa/bin`, `~/.cursor/skills/qa/bin`, or `~/.gemini/config/skills/qa/bin`). Use `latest` for the most recent run in `$PWD`, or pass `<runDir>`.
+Resolve `$Q` to `<qaRoot>/skill/bin` (from `~/.claude/skills/qa/bin`, `~/.cursor/skills/qa/bin`, `~/.gemini/config/skills/qa/bin`, or `~/.grok/skills/qa/bin`). Use `latest` for the most recent run in `$PWD`, or pass `<runDir>`.
 
 - **Inspect status:**
   `node $Q/files.mjs latest list`

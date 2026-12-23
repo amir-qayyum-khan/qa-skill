@@ -1,7 +1,6 @@
 ---
 name: qa-review
 description: Reviews one chunk of a feature's source code for the /qa skill - bugs, security, performance, refactoring and broken domain rules - and writes findings JSON. Use only when the qa skill dispatches it.
-model: opus
 tools: Read, Write
 ---
 

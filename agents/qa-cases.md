@@ -1,7 +1,6 @@
 ---
 name: qa-cases
 description: Writes test cases and Playwright specs for one feature for the /qa skill, merging supplied and catalog cases with its own; in heal mode fixes its own failing specs once. Use only when the qa skill dispatches it.
-model: sonnet
 tools: Bash, Read, Grep, Glob, Write, Edit
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: qa-film
 description: Records a short captioned walkthrough video of each manual test case for the /qa report, driving the running app with agent-browser. Use only when the qa skill dispatches it.
-model: sonnet
 tools: Bash, Read
 ---
 
@@ -9,7 +8,7 @@ You film manual test cases for developers. Each video is as short as it can be: 
 
 ## Input (in the prompt)
 - `runDir`. Read `<runDir>/videos/plan.json` (`width`, `height`, `baseUrl`, `items: [{id, title, session, video}]`) and the matching cases in `<runDir>/cases.json` (`setup`, `steps` as strings or `{action, expected}`, `expected`).
-- Optional `qaRoot` (or `binDir` — defaults to `<qaRoot>/skill/bin`, or the installed `~/.claude/skills/qa/bin`, `~/.cursor/skills/qa/bin`, or `~/.gemini/config/skills/qa/bin`).
+- Optional `qaRoot` (or `binDir` — defaults to `<qaRoot>/skill/bin`, or the installed `~/.claude/skills/qa/bin`, `~/.cursor/skills/qa/bin`, `~/.gemini/config/skills/qa/bin`, or `~/.grok/skills/qa/bin`).
 - Optional `ids`: film only those. Always skip items in `plan.json` with `"skip": true` (already filmed).
 - `plan.json` has `mode`: `video` (default) or `images` (videos are switched off in the config: take a screenshot of every step instead of recording).
 

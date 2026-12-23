@@ -12,6 +12,7 @@ Set up the required `e2e/` directories, `.env.e2e.example`, and `projects/<name>
 1. Resolve the `qa-skill` root folder from whichever skill symlink exists:
    - Claude Code: `~/.claude/skills/qa/..` (PowerShell: `$env:USERPROFILE\.claude\skills\qa\..`)
    - Cursor: `~/.cursor/skills/qa/..` (PowerShell: `$env:USERPROFILE\.cursor\skills\qa\..`)
+   - Grok: `~/.grok/skills/qa/..` (PowerShell: `$env:USERPROFILE\.grok\skills\qa\..`)
    - Antigravity: `~/.gemini/config/skills/qa/..` (PowerShell: `$env:USERPROFILE\.gemini\config\skills\qa\..`)
 
 2. Get the app URLs. If the user did not give them, **ask before running** (never silently use defaults):

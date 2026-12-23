@@ -1,7 +1,7 @@
 ---
 name: qa-skill
 description: Use when asked to set up or run automated QA on one feature of an app (/qa, /qa-init, /qa-video, /qa-files): installs the qa skill suite, then maps the feature, runs lint, security and unit checks, writes and heals Playwright specs, runs a k6 load test, films manual cases and writes an HTML report.
-summary: Feature QA suite for Claude Code, Cursor and Antigravity - maps a feature, runs checks and Playwright e2e, films manual cases, reviews the code, and writes a plain-language HTML report. Asks you when it does not know how your app works.
+summary: Feature QA suite for Claude Code, Cursor, Antigravity and Grok - maps a feature, runs checks and Playwright e2e, films manual cases, reviews the code, and writes a plain-language HTML report. Asks you when it does not know how your app works.
 version: 1.0.0
 tags:
   - qa
@@ -22,7 +22,7 @@ This folder holds the whole suite: the `/qa` skill, its helper scripts and its s
 
 ## Install (once)
 
-1. From this folder run `node install.mjs`. It links `qa`, `qa-init`, `qa-video`, `qa-files` and the subagents into Claude Code, Cursor and Antigravity (it copies them when links are not allowed).
+1. From this folder run `node install.mjs`. It links `qa`, `qa-init`, `qa-video`, `qa-files` and the subagents into Claude Code, Cursor, Antigravity and Grok (it copies them when links are not allowed).
 2. Run `node scripts/setup-prereqs.mjs` to see which video tools are missing. Add `--install` to install them.
 3. Reload your agent so the new commands show up.
 
