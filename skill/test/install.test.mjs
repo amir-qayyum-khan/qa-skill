@@ -14,6 +14,8 @@ function makeFixtureRepo() {
   writeFileSync(join(repo, 'skill', 'SKILL.md'), '# qa\n');
   writeFileSync(join(repo, 'skills', 'qa-init', 'SKILL.md'), '# qa-init\n');
   writeFileSync(join(repo, 'skills', 'qa-files', 'SKILL.md'), '# qa-files\n');
+  mkdirSync(join(repo, 'skills', 'qa-zip'), { recursive: true });
+  writeFileSync(join(repo, 'skills', 'qa-zip', 'SKILL.md'), '# qa-zip\n');
   writeFileSync(join(repo, 'agents', 'qa-review.md'), '# review\n');
   writeFileSync(join(repo, 'agents', 'qa-plain.md'), '# plain\n');
   writeFileSync(join(repo, 'agents', 'other.md'), '# ignore\n');
@@ -83,6 +85,7 @@ test('installQa installs into Claude, Cursor, Antigravity, and Grok by default',
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa-init')), join(repo, 'skills', 'qa-init'));
   assert.equal(readlinkSync(join(home, '.gemini', 'config', 'skills', 'qa-files')), join(repo, 'skills', 'qa-files'));
   assert.equal(readlinkSync(join(home, '.grok', 'skills', 'qa')), join(repo, 'skill'));
+  assert.equal(readlinkSync(join(home, '.claude', 'skills', 'qa-zip')), join(repo, 'skills', 'qa-zip'));
   assert.equal(existsSync(join(home, '.grok', 'agents')), false);
 });
 

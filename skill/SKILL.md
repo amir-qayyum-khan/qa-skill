@@ -87,7 +87,7 @@ Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `qu
    Edit only those sections; keep what earlier runs wrote unless it is now wrong.
 
 9. **Reply** (short):
-   - report path (`<runDir>/index.html`) and verdict
+   - report path (`<runDir>/index.html`) and verdict, and that `/qa-zip` packs it for sharing
    - e2e pass/fail, unit test status, checks with errors
    - top 3 issues (title + file:line) — from `node -e` on findings, high first
    - tokens per model from the cost line

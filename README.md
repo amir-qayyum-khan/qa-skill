@@ -12,11 +12,12 @@ Website: https://site.swiftwf.com/
               [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]
 ```
 
-It adds four commands:
+It adds five commands:
 - **`/qa`** runs the full QA for a feature and builds an offline, 8-tab HTML report with embedded videos.
 - **`/qa-init`** sets up your project once: it creates any missing `e2e/` folders, `.env.e2e.example` and `qa.config.json`, and installs Playwright.
 - **`/qa-video`** redoes only the walkthrough videos of the latest run: the cases whose video is missing, partial or failed. It skips mapping, tests, load and review, so it costs far fewer tokens. `--all` redoes every case; `--ids addr-3,addr-4` redoes just those.
 - **`/qa-files`** lists, archives (`bundle`), keeps (`keep`) or deletes (`clean`) the test files `/qa` generated. It never touches configs, `.env` files or committed code.
+- **`/qa-zip`** zips the latest report with its screenshots and videos so you can send it to someone. Source code, configs and Playwright traces are left out.
 
 ## What `/qa` Does
 
@@ -51,7 +52,7 @@ cd qa-skill
 node install.mjs
 ```
 
-- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, and **`qa-files`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), **Antigravity** (`~/.gemini/config/skills/`), and **Grok** (`~/.grok/skills/`, skills only).
+- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, **`qa-files`**, and **`qa-zip`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), **Antigravity** (`~/.gemini/config/skills/`), and **Grok** (`~/.grok/skills/`, skills only).
 - To link only specific IDEs: `node install.mjs --clients claude,cursor,antigravity,grok`.
 - To install the skills **and** scaffold a project folder at the same time:
   ```bash
@@ -124,7 +125,25 @@ If the skill can't tell how to reach your feature (which menu, which URL), which
 
 - Open `runs/<project>/<feature>/<YYYYMMDD-HHMM>/index.html` in any browser. It works offline and has a dark mode.
 - Run `/qa-files` in your IDE (or `node skill/bin/files.mjs latest list`) to review, archive, keep or safely delete the test files that run created.
+- To share the report, run `/qa-zip` (or `node skill/bin/share.mjs latest`). The recipient unzips it and opens `index.html`.
 - A video is missing or failed? Run `/qa-video` instead of the whole `/qa` again.
+
+---
+
+## Sharing a Report (`/qa-zip`)
+
+Run `/qa-zip` in your project, or from a terminal:
+
+```bash
+node <qa-skill>/skill/bin/share.mjs latest                       # latest run of the project you are in
+node <qa-skill>/skill/bin/share.mjs <runDir> --out report.zip    # a given run, a given file
+```
+
+The zip is written to the run folder as `<project>-<feature>-<runId>.zip`. The recipient unzips it and opens `index.html`.
+
+- **Included:** the report pages, the screenshots and files they link to, and every video.
+- **Left out:** source code, configs, logs and Playwright traces (they can hold logins).
+- Videos and screenshots show real app data, so send it only to people allowed to see it. Videos can make it too large for email.
 
 ---
 
