@@ -1,6 +1,6 @@
 // Step 1: resolve project + feature, create the run folder, write run.json, record the cost baseline,
 // and reuse the cached feature map when no mapped file has changed.
-// Usage: node start.mjs <cwd> <feature words…> [--cases X] [--only a,b] [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]
+// Usage: node start.mjs <cwd> <feature words…> [--cases X] [--only a,b] [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council] [--deep] [--refresh-review]
 // Prints a few key=value lines for the skill to read.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, basename } from 'node:path';

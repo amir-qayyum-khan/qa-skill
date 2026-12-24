@@ -10,7 +10,7 @@
 ## Design decisions
 | Decision | Consequence |
 |---|---|
-| Whole feature every run | Scope = every file/method the feature map lists (frontend + backend). Big files are split by method using the graph's line ranges, never sent whole; chunks ≤ ~20k tokens each, reviewed by Opus one at a time with only the domain rules + chunk in context. Token estimate (`chars/4`) is printed before the review starts. |
+| Whole feature every run | Scope = every file/method the feature map lists (frontend + backend). Big files are split by method using the graph's line ranges, never sent whole; chunks ≤ ~20k tokens each, reviewed by Sonnet (Opus with `--deep`) one at a time with only the domain rules + chunk in context. Token estimate (`chars/4`) is printed before the review starts. |
 | Symlinked skills/agents in `~/.claude` | `install.mjs` links `skill/` and `agents/qa-*.md`; repo edits are live without reinstall. |
 | Failure healing via `error-context.md` | Playwright writes `error-context.md` (page snapshot + error) for each failure; healing reads that file without driving a live browser. |
 | Exact token accounting from transcripts | Transcripts (`~/.claude/projects/<proj>/<session>.jsonl` and `<session>/subagents/*.jsonl`) record model + usage per message. Headroom `/stats` adds global compression savings if running. |
@@ -36,9 +36,9 @@ qa-agent/
     qa-scout.md         model: haiku   — feature map
     qa-cases.md         model: sonnet  — test cases + Playwright specs
     qa-unit.md          model: sonnet  — proof and coverage-fill unit tests
-    qa-review.md        model: opus    — weaknesses, logic, refactoring, perf
-    qa-plain.md         model: sonnet  — plain-language rewrite of findings
-    qa-film.md          model: sonnet  — captioned manual walkthrough videos
+    qa-review.md        model: sonnet  — weaknesses, logic, refactoring, perf
+    qa-plain.md         model: haiku   — plain-language rewrite of findings
+    qa-film.md          model: haiku   — captioned manual walkthrough videos
   projects/<project>/
     qa.config.json      repo paths, commands, URLs, load limits
     knowledge/<feature>.md   what the agent learned (shared via git)
@@ -56,9 +56,9 @@ qa-agent/
 | Tools (lint, tests, coverage, mutation, k6, semgrep) | `skill/bin/*.mjs` · **no LLM** | Deterministic; output goes to files, only counts reach the model. |
 | Test cases + specs + unit tests | `qa-cases`, `qa-unit` · **Sonnet** | Writing code to existing fixtures/patterns. |
 | Spec fix-up | `qa-cases` · **Sonnet** | Reads `error-context.md`; one retry per failing spec, then labels it app bug or spec bug. |
-| Code review | `qa-review` · **Opus** | Judgement on logic and domain rules; reads one ≤20k-token chunk at a time. |
-| Plain-language rewrite | `qa-plain` · **Sonnet** | Rewrites findings clearly without adding or dropping facts. |
-| Manual walkthrough videos | `qa-film` · **Sonnet** | Drives `agent-browser` for manual cases. |
+| Code review | `qa-review` · **Sonnet** (Opus with `--deep`) | Judgement on logic and domain rules; reads one ≤20k-token chunk at a time. |
+| Plain-language rewrite | `qa-plain` · **Haiku** | Rewrites findings clearly without adding or dropping facts. |
+| Manual walkthrough videos | `qa-film` · **Haiku** (Sonnet on a shared server) | Drives `agent-browser` for manual cases. |
 | Report | `report.mjs` · **no LLM** | Static HTML generation from JSON. |
 | Orchestration | main session | Only passes file paths between steps. |
 

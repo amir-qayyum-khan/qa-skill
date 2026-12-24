@@ -20,7 +20,7 @@
  5. Run       Playwright (feature specs, screenshots at key steps)
  │            failing spec → healer once → still failing: app bug or spec bug, labelled
  │            k6 → local; stage only with --target stage + a yes after showing the plan
- 6. Review    qa-review (Opus) — feature files + tool summaries
+ 6. Review    qa-review (Sonnet) — feature files + tool summaries
  │            → findings.json: weakness, refactor, perf, domain-rule breaks
  7. Report    render-report.mjs → qa-agent/runs/<p>/<feature>/<date>/index.html (+ pages, screenshots)
  8. Learn     update qa-agent/projects/<p>/knowledge/<feature>.md (map, flaky spots, known bugs, run cost)

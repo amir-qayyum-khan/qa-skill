@@ -82,7 +82,7 @@ Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `qu
 7. **Report**: `node $Q/cost.mjs <runDir>`, then `node $Q/trend.mjs <runDir>` (it adds this run to `<knowledge dir>/<feature>.trend.jsonl`), then `node $Q/report.mjs <runDir>`.
 
 8. **Learn + Record created files**: copy `<runDir>/map.json` to `<knowledge dir>/<feature>.map.json`. Run `node $Q/files.mjs <runDir> record` so `<runDir>/created.json` snapshots every task-generated file for `/qa-files`. Update `<knowledgePath>` (create if missing), keeping it under 60 lines:
-   - date, verdict, unit tests passed/total and coverage % (from the trend line), run tokens per model (from the cost line)
+   - date, verdict, unit tests passed/total and coverage % (from the trend line), the run price and tokens per model (the `cost:` line as printed)
    - where the feature lives (one line per main file), endpoints
    - flaky specs and app bugs found (from heal.json outcomes), findings confirmed by a unit test, known false positives (including findings `not-reproduced` by a test)
    Edit only those sections; keep what earlier runs wrote unless it is now wrong.
@@ -91,6 +91,6 @@ Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `qu
    - report path (`<runDir>/index.html`) and verdict, and that `/qa-zip` packs it for sharing
    - e2e pass/fail, unit test status, checks with errors
    - top 3 issues (title + file:line) — from `node -e` on findings, high first
-   - tokens per model from the cost line
+   - the `cost:` line as printed (price and tokens per model)
    - unit: proof results (confirmed / not reproduced), new unit tests added, coverage %, mutation score if run
    - new uncommitted files to review: `git -C <repo> status --short` for each repo (e2e specs, `*.qa.spec.ts` + their `test-qa-*.ts`/`tsconfig.qa-*.spec.json`, `test_qa_*.py`), plus mention `/qa-files` to archive, keep, or safely clean up generated files.
