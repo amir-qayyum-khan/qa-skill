@@ -28,7 +28,8 @@ Script root `$Q` depends on your host (all point to the same `skill/bin` folder)
 ## Subagent dispatch (Claude Code, Cursor, Antigravity, Grok)
 - **Claude Code:** dispatch the named subagent and always set `model`: `qa-scout`/`qa-plain` → `haiku`, `qa-cases`/`qa-unit` → `sonnet`, `qa-review` → `sonnet` (`opus` with `--deep`), `qa-film` → `haiku` (`sonnet` on a shared server).
 - **Cursor:** dispatch the named subagent. Set model `composer-2.5` for `qa-scout`, `qa-plain` and `qa-film` on a local app; never set a model for the rest (they run on the model the user selected). If the plan rejects `composer-2.5`, dispatch without one. Check the subagent task card for the model that ran: legacy request-based plans without Max Mode use Composer for every subagent.
-- **Antigravity / Grok** (or any host without pre-registered agent names): read `<qaRoot>/agents/<name>.md` and pass its full instructions to a general subagent along with `qaRoot` and the step inputs. Never set or pin a model: it runs on the model the user selected.
+- **Antigravity:** dispatch the named agent (`install.mjs` generates them, with their model tier). For a shared-server film use a general subagent on the inherited model instead. When the named agent is missing, do as for Grok.
+- **Grok** (or any host without pre-registered agent names): dispatch a general subagent, tell it to read `<qaRoot>/agents/<name>.md` itself and follow it, and give it `qaRoot` and the step inputs. Never set or pin a model: it runs on the model the user selected.
 
 ## `--only`
 Default is everything. With `--only`, run step 1–3 and 7–9 always, plus: `quality` → step 4 checks; `tests` → step 4 cases + step 5 Playwright; `load` → step 5 load; `manual` → step 4 cases + step 5 Film; `review` → step 6.

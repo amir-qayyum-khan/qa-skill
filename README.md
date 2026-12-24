@@ -53,14 +53,14 @@ cd qa-skill
 node install.mjs
 ```
 
-- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, **`qa-files`**, and **`qa-zip`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), **Antigravity** (`~/.gemini/config/skills/`), and **Grok** (`~/.grok/skills/`, skills only).
+- `node install.mjs` links **`qa`**, **`qa-init`**, **`qa-video`**, **`qa-files`**, and **`qa-zip`** plus the subagents into **Claude Code** (`~/.claude`), **Cursor** (`~/.cursor`), **Antigravity** (`~/.gemini/config/skills/`, with agents generated into `~/.gemini/config/agents/`), and **Grok** (`~/.grok/skills/`, skills only).
 - To link only specific IDEs: `node install.mjs --clients claude,cursor,antigravity,grok`.
 - To install the skills **and** scaffold a project folder at the same time:
   ```bash
   node install.mjs --project /path/to/your-app
   ```
 - **Restart Claude Code / Cursor / Antigravity / Grok** once so it picks up the skills and agents.
-- On Linux/macOS (and Windows with Developer Mode), edits in this repo apply live via symlinks/junctions; otherwise re-run `node install.mjs` after `git pull`.
+- On Linux/macOS (and Windows with Developer Mode), edits in this repo apply live via symlinks/junctions; otherwise re-run `node install.mjs` after `git pull`. Antigravity agents are generated copies, so re-run it there on every platform.
 
 ### Step 2 — Check & install video prerequisites
 
@@ -335,13 +335,13 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 
 | Step | Who | Claude Code | Cursor, Antigravity, Grok |
 |---|---|---|---|
-| Map | `qa-scout` | Haiku | Cursor: Composer 2.5; else your selected model |
+| Map | `qa-scout` | Haiku | Cursor: Composer 2.5; Antigravity: Flash; Grok: your selected model |
 | Lint, security, unit runs, Playwright, load, chunking, report | scripts | 0 model tokens | 0 model tokens |
 | Test cases, specs, spec healing | `qa-cases` | Sonnet | your selected model |
 | Unit tests (proof, new tests) | `qa-unit` | Sonnet | your selected model |
 | Code review (≤ 20k tokens/chunk) | `qa-review` | Sonnet (Opus with `--deep`) | your selected model |
-| Plain-language rewrite | `qa-plain` | Haiku | Cursor: Composer 2.5; else your selected model |
-| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Haiku (Sonnet on a shared server) | Cursor, local app: Composer 2.5; else your selected model |
+| Plain-language rewrite | `qa-plain` | Haiku | Cursor: Composer 2.5; Antigravity: Flash; Grok: your selected model |
+| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Haiku (Sonnet on a shared server) | Local app: Composer 2.5 (Cursor), Flash (Antigravity); else your selected model |
 
 **Token tracking (`cost.mjs`):**
 - **Claude Code:** Reads `~/.claude/projects/*.jsonl` and prints an estimated price and the exact tokens per model in the chat summary (never embedded in the HTML report): `cost: ~$<usd> · <tokens> tokens · <model> <tokens> ($<usd>)`. A model with no known price shows `(unpriced)`.
