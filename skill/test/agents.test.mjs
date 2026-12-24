@@ -21,3 +21,15 @@ test('dispatch lines name the tiers', () => {
   assert.match(claude, /`qa-film` → `haiku` \(`sonnet` on a shared server\)/);
   assert.match(lines.find((l) => l.startsWith('- **Cursor:** dispatch')), /composer-2\.5/);
 });
+
+test('film steps say when to screenshot, cap the wait and snapshot before a caption-only click', () => {
+  const film = readFileSync(join(root, 'agents', 'qa-film.md'), 'utf8');
+  assert.match(film, /Images mode: take this step's one screenshot after `after` returns, never after `before`/);
+  assert.match(film, /wait --text "<text>" --timeout 3000/);
+  assert.match(film, /caption` and no pauses[^\n]*snapshot -i/);
+});
+
+test('a failed cache restore still reviews every chunk', () => {
+  const skill = readFileSync(join(root, 'skill', 'SKILL.md'), 'utf8');
+  assert.match(skill, /On `review cache error`, dispatch every id in `<runDir>\/chunks\/index\.json`/);
+});

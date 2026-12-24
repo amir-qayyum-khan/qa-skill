@@ -34,6 +34,8 @@ export function restore(runDir, { model, cacheFile, inputs }) {
   const out = { hits: [], misses: [] };
   for (const { id } of readJson(join(runDir, 'chunks', 'index.json')).chunks) {
     keys[id] = reviewKey(readFileSync(join(runDir, 'chunks', `${id}.txt`), 'utf8'), inputs, model);
+    // plain.mjs merges whatever is here, so an earlier attempt's rewrite would land on these findings.
+    rmSync(join(runDir, 'plain', `${id}.json`), { force: true });
     if (Array.isArray(cache[keys[id]])) {
       mkdirSync(join(runDir, 'findings'), { recursive: true });
       writeJson(findingsPath(runDir, id), cache[keys[id]]);

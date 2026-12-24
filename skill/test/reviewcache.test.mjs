@@ -66,3 +66,15 @@ test('--refresh-review misses every chunk', () => {
   writeFileSync(join(run, 'run.json'), JSON.stringify({ flags: ['--refresh-review'] }));
   assert.deepEqual(restore(run, options(run)), { hits: [], misses: ['c001'] });
 });
+
+test('old plain-language rewrites are removed, so they cannot land on restored or new findings', () => {
+  const run = fixture({ c001: 'a', c002: 'b' });
+  restore(run, options(run));
+  writeFindings(run, 'c001', []);
+  save(run, options(run));
+  mkdirSync(join(run, 'plain'), { recursive: true });
+  for (const id of ['c001', 'c002']) writeFileSync(join(run, 'plain', `${id}.json`), '[]');
+  assert.deepEqual(restore(run, options(run)), { hits: ['c001'], misses: ['c002'] });
+  assert.equal(existsSync(join(run, 'plain', 'c001.json')), false);
+  assert.equal(existsSync(join(run, 'plain', 'c002.json')), false);
+});
