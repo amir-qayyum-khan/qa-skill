@@ -5,6 +5,8 @@
 //   node film.mjs session <runDir> <session>   put the saved sessionStorage login into the open page (apps that keep their login there)
 //   node film.mjs <runDir> login             fresh login only (the token lasts 15 min; run before each case)
 //   node film.mjs caption <session> <text>   show a caption bar on the page being recorded
+//   node film.mjs before <session> <caption>        caption, short pause, then print the page snapshot
+//   node film.mjs after <session> [<caption>]       pause after an action, then an optional caption and a pause to read it
 //   node film.mjs <runDir> mark <stem> done|partial|failed [step] [note]   record how a case went
 //   node film.mjs <runDir> images            switch this run to screenshots when the recorder fails
 //   node film.mjs <runDir> collect           check every video, scale to the plan's size, write videos/index.json
@@ -21,6 +23,35 @@ function runSyncCross(cmd, opts = {}) {
 }
 
 const DEFAULTS = { width: 1280, height: 720 };
+
+/**
+ * The browser commands around one action of a step, batched so qa-film spends one turn instead of three.
+ * @param {string} session agent-browser session
+ * @param {'before'|'after'} phase
+ * @param {string} [text] caption
+ * @param {Function} [run] spawns a command; tests replace it
+ * @returns {string} the snapshot (before), else ''
+ * @throws {Error} at the first command that fails, so the later ones do not run
+ */
+export function filmStep(session, phase, text, run = runSyncCross) {
+  const browser = (...args) => {
+    const r = run(['agent-browser', '--session', session, ...args], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`agent-browser ${args[0]}: ${(r.stderr || r.stdout || r.error?.message || '').trim()}`);
+    return r.stdout ?? '';
+  };
+  const caption = () => browser('eval', captionJs(text.replaceAll('\\n', '\n')));
+  if (phase === 'before') {
+    caption();
+    browser('wait', '600');
+    return browser('snapshot', '-i');
+  }
+  browser('wait', '800');
+  if (text) {
+    caption();
+    browser('wait', '1500');
+  }
+  return '';
+}
 
 /**
  * JavaScript that shows `text` in a fixed caption bar at the bottom of the page (created on first use,
@@ -247,6 +278,9 @@ if (isMain(import.meta.url)) {
       const r = runSyncCross(['agent-browser', '--session', b, 'eval', captionJs(rest.join(' ').replaceAll('\\n', '\n'))], { encoding: 'utf8' });
       console.log(r.status === 0 ? 'caption ok' : `caption error: ${(r.stderr || r.stdout).trim()}`);
       process.exitCode = r.status === 0 ? 0 : 1;
+    } else if (a === 'before' || a === 'after') {
+      if (a === 'before' && !rest.length) throw new Error('usage: film.mjs before <session> <caption>');
+      console.log(filmStep(b, a, rest.join(' ') || undefined).trim() || `${a} ok`);
     } else if (a === 'session') {
       const cfg = loadConfig(readJson(join(b, 'run.json')).project);
       const saved = readJson(join(dirname(join(cfg.e2e.dir, cfg.e2e.storageState)), 'sessionStorage.json'), {});
@@ -276,7 +310,7 @@ if (isMain(import.meta.url)) {
       const n = (s) => items.filter((i) => i.status === s).length;
       console.log(`film: ${n('done')} done · ${n('partial')} partial · ${n('failed')} failed · ${n('missing')} missing`);
     } else {
-      console.log('usage: film.mjs <runDir> prepare|login|mark|collect · film.mjs caption <session> <text>');
+      console.log('usage: film.mjs <runDir> prepare|login|mark|collect · film.mjs caption|before|after <session> [text]');
       process.exitCode = 1;
     }
   } catch (e) {

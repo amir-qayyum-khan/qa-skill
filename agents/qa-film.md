@@ -25,11 +25,11 @@ Use `Q=<binDir>` (in PowerShell: `$Q="<binDir>"`), `n` = number of steps, and in
 3. Video mode: `agent-browser --session <item.session> record start <runDir>/<item.video> --cursor`. Recording starts on the page already open. Images mode: skip this step and the `record` commands below; instead, right after each caption's pause (after the action, and after the "Should see" caption when there is one), run `agent-browser --session <item.session> screenshot <runDir>/videos/<stem>-step-<i>.png`, where `<stem>` is the item's video file name without `.mp4` and `<i>` is the case's own step number (the context card is step 0, the end card is step `n+1`).
 4. Context card: `node $Q/film.mjs caption <item.session> "<id>: <title>\nAlready done: <setup and steps 1 to k-1, short, joined with ' > '>"`, then `agent-browser --session <item.session> wait 1500`.
 5. For each step `i` from `k` to `n`:
-   - `node $Q/film.mjs caption <item.session> "Step i/n: <action>"`, then `agent-browser --session <item.session> wait 600`.
-   - `agent-browser --session <item.session> snapshot -i` and find the element. Act with `click @ref`, `fill @ref "<text>"`, `press <key>`, `select @ref "<option>"`, and so on. Prefer the app's visible labels.
-   - `agent-browser --session <item.session> wait 800`. After a save or a reload, wait until the result is visible instead (at most 3000).
-   - If the step has `expected`: caption `"Step i/n: <action>\nShould see: <expected>"`, then `agent-browser --session <item.session> wait 1500`.
-   - A step that only moves around (scroll, close a popup, navigate back to the same screen after a reload) gets one caption and no pauses.
+   - `node $Q/film.mjs before <item.session> "Step i/n: <action>"` captions the step, pauses, and prints the `snapshot -i` output.
+   - Find the element in that output and act: `agent-browser --session <item.session> click @ref`, `fill @ref "<text>"`, `press <key>`, `select @ref "<option>"`, and so on. Prefer the app's visible labels.
+   - `node $Q/film.mjs after <item.session>` pauses. If the step has `expected`, add the caption: `node $Q/film.mjs after <item.session> "Step i/n: <action>\nShould see: <expected>"`.
+   - After a save or a reload, wait until the result is visible (at most 3000 ms) before `after`: `agent-browser --session <item.session> wait "<selector>"` or `wait --text "<text>"`.
+   - A step that only moves around (scroll, close a popup, navigate back to the same screen after a reload) gets one `node $Q/film.mjs caption` and no pauses: act without `before` and `after`.
 6. End card: caption `"Expected: <expected>"` (or "End of steps"), then `agent-browser --session <item.session> wait 1500`.
 7. Video mode: `agent-browser --session <item.session> record stop`. Both modes: `agent-browser --session <item.session> close`.
 8. `node $Q/film.mjs <runDir> mark <stem> done`, where `<stem>` is the item's video file name without `.mp4`.

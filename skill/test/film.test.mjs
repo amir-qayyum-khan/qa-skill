@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { captionJs, planFilm, freshState, collectFilm, markFilm, sessionJs, appUrl } from '../bin/film.mjs';
+import { captionJs, planFilm, freshState, collectFilm, markFilm, sessionJs, appUrl, filmStep } from '../bin/film.mjs';
 import { readJson } from '../lib/util.mjs';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -209,4 +209,32 @@ test('film opens the loopback name the login was saved under', () => {
   assert.equal(appUrl('http://127.0.0.1:4200', ['http://localhost:9000']), 'http://127.0.0.1:4200');
   assert.equal(appUrl('https://app.example.com', ['https://sso.example.com']), 'https://app.example.com');
   assert.equal(appUrl('', ['http://localhost:1']), 'http://localhost:1');
+});
+
+function recorder(status = 0) {
+  const calls = [];
+  const run = (cmd) => { calls.push(cmd.slice(3)); return { status, stdout: cmd[3] === 'snapshot' ? 'button @e1' : '', stderr: 'no browser' }; };
+  return { calls, run };
+}
+const names = (calls) => calls.map((c) => c[0] === 'eval' ? 'eval' : c.join(' '));
+
+test('before captions, waits and returns the snapshot', () => {
+  const r = recorder();
+  assert.equal(filmStep('s', 'before', 'Step 1/2: go', r.run), 'button @e1');
+  assert.deepEqual(names(r.calls), ['eval', 'wait 600', 'snapshot -i']);
+});
+
+test('after waits, and captions only when given text', () => {
+  const plain = recorder();
+  filmStep('s', 'after', undefined, plain.run);
+  assert.deepEqual(names(plain.calls), ['wait 800']);
+  const captioned = recorder();
+  filmStep('s', 'after', 'Should see: x', captioned.run);
+  assert.deepEqual(names(captioned.calls), ['wait 800', 'eval', 'wait 1500']);
+});
+
+test('the first failing agent-browser command stops the batch', () => {
+  const r = recorder(1);
+  assert.throws(() => filmStep('s', 'before', 'x', r.run), /no browser/);
+  assert.equal(r.calls.length, 1);
 });
