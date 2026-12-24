@@ -10,7 +10,7 @@ Website: https://site.swiftwf.com/
 ```text
 /qa <feature> [--cases <path|sheet-url|paste>] [--only quality,tests,load,manual,review]
               [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]
-              [--deep]
+              [--deep] [--refresh-review]
 ```
 
 It adds five commands:
@@ -307,6 +307,7 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 | `--mutation` | Run sampled mutation testing (8 one-operator changes on covered lines, in a temp copy of each repo). About 1–2 min per mutant. |
 | `--council` | Run the external `review-council` skill over the whole feature after unit proof and add a Council review tab to the report. |
 | `--deep` | On Claude Code, review the code with Opus instead of Sonnet. |
+| `--refresh-review` | Review every chunk again. By default, findings are reused from `projects/<project>/knowledge/<feature>.reviews.json` when the code, rules files, review prompts and model label are unchanged. Use it after switching models on Cursor, Antigravity or Grok, which the scripts cannot see. |
 
 ---
 

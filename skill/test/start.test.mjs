@@ -217,3 +217,7 @@ test('--deep is a flag, not part of the feature name', () => {
   assert.equal(a.feature, 'checkout');
   assert.deepEqual(a.flags, ['--deep']);
 });
+
+test('--refresh-review is a flag, not part of the feature name', () => {
+  assert.equal(parseArgs(['checkout', '--refresh-review']).feature, 'checkout');
+});
