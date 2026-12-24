@@ -16,7 +16,7 @@ Resolve `$Q` to `<qaRoot>/skill/bin` (`~/.claude/skills/qa/bin`, `~/.cursor/skil
 3. `node $Q/film.mjs <runDir> prepare [--all] [--ids ...]` (one line; it signs in again and writes `videos/plan.json`).
    - `all N cases already filmed`: tell the user, and offer `--all`. Stop.
    - `no manual cases`: say so and stop.
-4. Dispatch **qa-film** with `runDir` and `qaRoot` (and `ids` if the user gave them). On Claude Code set `model: sonnet`; on any other host set no model (the user's selected model is used). It skips items marked `skip`.
+4. Dispatch **qa-film** with `runDir` and `qaRoot` (and `ids` if the user gave them). On Claude Code set `model: haiku`, or `sonnet` when the `film plan:` line ends with `shared server`. On Cursor set `model: composer-2.5` for a local app and none on a shared server. On any other host set no model (the user's selected model is used). It skips items marked `skip`.
 5. `node $Q/film.mjs <runDir> collect` (one line: done, partial, failed, missing), then `node $Q/report.mjs <runDir>`.
 6. Reply in at most 4 lines: report path, the collect line, and for each case that is not `done` its id and reason (from `<runDir>/videos/<id>.json`). When `plan.json` has `"shared": true`, say that cases which need a save were stopped on purpose.
 

@@ -91,7 +91,7 @@ export function parseArgs(argv) {
       flags.push(a, argv[++i]);
     } else if (a === '--load-writes') { out.loadWrites = true; flags.push(a); }
     else if (a === '--refresh-map') { out.refreshMap = true; flags.push(a); }
-    else if (a === '--mutation' || a === '--council') flags.push(a);
+    else if (a === '--mutation' || a === '--council' || a === '--deep') flags.push(a);
     else words.push(a);
   }
   if (out.target !== 'local' && out.target !== 'stage') throw new Error(`--target must be local or stage, got "${out.target}"`);

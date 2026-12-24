@@ -10,6 +10,7 @@ Website: https://site.swiftwf.com/
 ```text
 /qa <feature> [--cases <path|sheet-url|paste>] [--only quality,tests,load,manual,review]
               [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]
+              [--deep]
 ```
 
 It adds five commands:
@@ -305,6 +306,7 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 | `--refresh-map` | Ignore the cached feature map and map again. |
 | `--mutation` | Run sampled mutation testing (8 one-operator changes on covered lines, in a temp copy of each repo). About 1–2 min per mutant. |
 | `--council` | Run the external `review-council` skill over the whole feature after unit proof and add a Council review tab to the report. |
+| `--deep` | On Claude Code, review the code with Opus instead of Sonnet. |
 
 ---
 
@@ -332,19 +334,21 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 
 | Step | Who | Claude Code | Cursor, Antigravity, Grok |
 |---|---|---|---|
-| Map | `qa-scout` | Haiku | your selected model |
+| Map | `qa-scout` | Haiku | Cursor: Composer 2.5; else your selected model |
 | Lint, security, unit runs, Playwright, load, chunking, report | scripts | 0 model tokens | 0 model tokens |
 | Test cases, specs, spec healing | `qa-cases` | Sonnet | your selected model |
 | Unit tests (proof, new tests) | `qa-unit` | Sonnet | your selected model |
-| Code review (≤ 20k tokens/chunk) | `qa-review` | Opus | your selected model |
-| Plain-language rewrite | `qa-plain` | Sonnet | your selected model |
-| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Sonnet | your selected model |
+| Code review (≤ 20k tokens/chunk) | `qa-review` | Sonnet (Opus with `--deep`) | your selected model |
+| Plain-language rewrite | `qa-plain` | Haiku | Cursor: Composer 2.5; else your selected model |
+| Manual walkthrough videos (720p `.mp4`) | `qa-film` | Haiku (Sonnet on a shared server) | Cursor, local app: Composer 2.5; else your selected model |
 
 **Token tracking (`cost.mjs`):**
 - **Claude Code:** Reads `~/.claude/projects/*.jsonl` and prints an estimated price and the exact tokens per model in the chat summary (never embedded in the HTML report): `cost: ~$<usd> · <tokens> tokens · <model> <tokens> ($<usd>)`. A model with no known price shows `(unpriced)`.
 - **Cursor, Antigravity & Grok:** Prints `cost: not tracked on this host (check the host's usage panel)` and does not fail.
 
 Tips:
+- Start `/qa` in a fresh Sonnet session: the orchestrator re-reads its context on every turn.
+- For routine runs use `--only quality` or `--only tests`; keep full runs for releases.
 - Disable MCP connectors you don't need during QA runs; their tool definitions cost tokens on every call.
 - If using Headroom proxy (`headroom proxy --port 8787`), set `export HEADROOM_BEACON=off` in `~/.bashrc` to disable anonymous telemetry.
 

@@ -260,7 +260,7 @@ if (isMain(import.meta.url)) {
       const { plan, baseUrl } = await prepareFilm(a, { all: rest.includes('--all'), ids: i >= 0 ? String(rest[i + 1] ?? '').split(',').filter(Boolean) : undefined });
       const todo = plan.items.filter((x) => !x.skip).length;
       if (plan.items.length && !todo) console.log(`film plan: all ${plan.items.length} cases already filmed (use --all to redo)`);
-      else console.log(plan.items.length ? `film plan: ${todo} of ${plan.items.length} manual cases to film · ${plan.mode === 'images' ? 'screenshots, no video' : `${plan.width}x${plan.height}`} · ${baseUrl} · login ready` : 'film plan: no manual cases');
+      else console.log(plan.items.length ? `film plan: ${todo} of ${plan.items.length} manual cases to film · ${plan.mode === 'images' ? 'screenshots, no video' : `${plan.width}x${plan.height}`} · ${baseUrl} · login ready${plan.shared ? ' · shared server' : ''}` : 'film plan: no manual cases');
     } else if (b === 'mark') {
       const [stem, status, stoppedAt, ...note] = rest;
       markFilm(a, stem, status, stoppedAt, note.join(' ') || undefined);

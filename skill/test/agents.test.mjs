@@ -12,3 +12,12 @@ test('agents pin no model, and Claude Code dispatch names a tier for each', () =
     assert.ok(line.includes(f.replace('.md', '')), f);
   }
 });
+
+test('dispatch lines name the tiers', () => {
+  const lines = readFileSync(join(root, 'skill', 'SKILL.md'), 'utf8').split('\n');
+  const claude = lines.find((l) => l.startsWith('- **Claude Code:** dispatch'));
+  assert.match(claude, /`qa-scout`\/`qa-plain` → `haiku`/);
+  assert.match(claude, /`qa-review` → `sonnet` \(`opus` with `--deep`\)/);
+  assert.match(claude, /`qa-film` → `haiku` \(`sonnet` on a shared server\)/);
+  assert.match(lines.find((l) => l.startsWith('- **Cursor:** dispatch')), /composer-2\.5/);
+});

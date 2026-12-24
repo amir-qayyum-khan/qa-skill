@@ -5,7 +5,7 @@ description: QA one feature of a project end to end - maps it, runs lint/securit
 
 # /qa — feature QA
 
-`/qa <feature> [--cases <path|sheet-url|paste>] [--only quality,tests,load,manual,review] [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council]`
+`/qa <feature> [--cases <path|sheet-url|paste>] [--only quality,tests,load,manual,review] [--target local|stage] [--load-writes] [--refresh-map] [--mutation] [--council] [--deep]`
 
 You are the orchestrator. Scripts and subagents do the work; you pass **file paths** between them.
 
@@ -26,8 +26,8 @@ Script root `$Q` depends on your host (all point to the same `skill/bin` folder)
 - Step 1 (`start.mjs`) also prints `qaRoot=...`, so `<qaRoot>/skill/bin` and `<qaRoot>/agents/<name>.md` always work on any host.
 
 ## Subagent dispatch (Claude Code, Cursor, Antigravity, Grok)
-- **Claude Code:** dispatch the named subagent and always set `model`: `qa-scout` → `haiku`, `qa-cases`/`qa-unit`/`qa-plain`/`qa-film` → `sonnet`, `qa-review` → `opus`.
-- **Cursor:** dispatch the named subagent. Never set a model: it runs on the model the user selected.
+- **Claude Code:** dispatch the named subagent and always set `model`: `qa-scout`/`qa-plain` → `haiku`, `qa-cases`/`qa-unit` → `sonnet`, `qa-review` → `sonnet` (`opus` with `--deep`), `qa-film` → `haiku` (`sonnet` on a shared server).
+- **Cursor:** dispatch the named subagent. Set model `composer-2.5` for `qa-scout`, `qa-plain` and `qa-film` on a local app; never set a model for the rest (they run on the model the user selected). If the plan rejects `composer-2.5`, dispatch without one. Check the subagent task card for the model that ran: legacy request-based plans without Max Mode use Composer for every subagent.
 - **Antigravity / Grok** (or any host without pre-registered agent names): read `<qaRoot>/agents/<name>.md` and pass its full instructions to a general subagent along with `qaRoot` and the step inputs. Never set or pin a model: it runs on the model the user selected.
 
 ## `--only`

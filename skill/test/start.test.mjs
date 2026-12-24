@@ -211,3 +211,9 @@ test('a repo missing at start gets no baseline, not an empty one', async () => {
     delete process.env.QA_PROJECTS_DIR;
   }
 });
+
+test('--deep is a flag, not part of the feature name', () => {
+  const a = parseArgs(['checkout', '--deep']);
+  assert.equal(a.feature, 'checkout');
+  assert.deepEqual(a.flags, ['--deep']);
+});
