@@ -341,8 +341,8 @@ Don't rerun everything. Make sure the app is running and `agent-browser` is inst
 | Manual walkthrough videos (720p `.mp4`) | `qa-film` | Sonnet | your selected model |
 
 **Token tracking (`cost.mjs`):**
-- **Claude Code:** Reads `~/.claude/projects/*.jsonl` and prints exact tokens per model in the chat summary (never embedded in the HTML report).
-- **Cursor & Antigravity:** Outputs `0 tokens` (does not fail); check actual usage in Cursor's or Antigravity's built-in usage panel.
+- **Claude Code:** Reads `~/.claude/projects/*.jsonl` and prints an estimated price and the exact tokens per model in the chat summary (never embedded in the HTML report): `cost: ~$<usd> · <tokens> tokens · <model> <tokens> ($<usd>)`. A model with no known price shows `(unpriced)`.
+- **Cursor, Antigravity & Grok:** Prints `cost: not tracked on this host (check the host's usage panel)` and does not fail.
 
 Tips:
 - Disable MCP connectors you don't need during QA runs; their tool definitions cost tokens on every call.
